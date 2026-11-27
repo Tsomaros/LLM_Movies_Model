@@ -1,0 +1,4 @@
+# E4 single-group follow-up: e1_large without release_type only (E4 without all three worsened pinball by 2.12%; which group carries it?).
+extends: e1_large.yaml
+run_name: e4_norelease
+drop_groups: [release_type]

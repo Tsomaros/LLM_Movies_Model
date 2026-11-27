@@ -1,6 +1,15 @@
 # Progress
 
 ## Now
+- 2026-11-27: **E3 and E4 decisions (owner).**
+  - **E3: text goes,** following the rule. `synopsis` and `tagline` go into `drop_groups` in `final.yaml`, along with
+    E5's `source_strength`.
+  - **E4: three single-group runs** on `e1_large`, each without one group: `e4_norelease`, `e4_nodistributor`,
+    `e4_nothemes`.
+    - The configs extend `e1_large.yaml`, are in the notebook 11 dropdown and the README, and the tests pin them.
+    - The code-reviewer and test-auditor found nothing.
+  - Next: the owner runs the three E4 follow-ups on Colab. Then judge whether the group that carries the E4 gain is
+    plausible before release (keep, fix or drop), and write `final.yaml` (Task 12 Step 4).
 - 2026-11-27: **Phase 2 Task 12, E2-E5 runs done (owner, Colab, 2026-11-15 to 11-27). Rules applied; E3 and E4 wait on the owner.**
   - All four stopped on patience and have `full_validation` (5,144 films).
   - Pinball relative to `e1_large` (0.18358):

@@ -1,0 +1,4 @@
+# E4 single-group follow-up: e1_large without themes only (E4 without all three worsened pinball by 2.12%; which group carries it?).
+extends: e1_large.yaml
+run_name: e4_nothemes
+drop_groups: [themes]

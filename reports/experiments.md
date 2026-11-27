@@ -75,7 +75,9 @@ pinball, 0.18358. A positive change means worse without the inputs.
 - **By the rule as written, text goes, because removing it improved pinball.** The rule sets no minimum, and 0.61% is
   inside single-seed noise.
 - The revenue gain is large, though, and dropping the synopsis also cuts most of the prompt length, so CPU serving
-  time drops a lot. **Decision pending with the owner.**
+  time drops a lot.
+- **Decision (owner, 2026-11-27): follow the rule, text goes.** `synopsis` and `tagline` go into `drop_groups` in
+  `final.yaml`.
 
 **E4, fields that may carry late knowledge (rule: if removing them worsens pinball by more than 2% relative, find which
 group and whether that gain is plausible before release; decide to keep, fix or drop).**
@@ -85,7 +87,10 @@ group and whether that gain is plausible before release; decide to keep, fix or 
   - 80% coverage falls (revenue 0.672 to 0.589, score 0.763 to 0.637);
   - both pinballs are worse (revenue +0.003, score +0.006).
 - So these fields mainly help the model judge how uncertain a film is.
-- One run can't tell which of the three groups carries it. **Decision pending with the owner.**
+- One run can't tell which of the three groups carries it.
+- **Next step (owner, 2026-11-27): three single-group runs** on `e1_large`, each without one group:
+  `e4_norelease`, `e4_nodistributor`, `e4_nothemes`. Then judge whether the group that carries the gain is plausible
+  before release, and keep, fix or drop it.
 
 **E5, source strength (rule: keep only if it improves pinball by at least 1% relative, otherwise drop permanently).**
 - With `source_strength`, pinball is 0.70% better than without it (0.18358 against 0.18488).

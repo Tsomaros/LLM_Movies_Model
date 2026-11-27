@@ -76,6 +76,10 @@ EXPERIMENTS = {
     "e3_notext": {**LARGE, "drop_groups": ("synopsis", "tagline")},
     "e4_noleak": {**LARGE, "drop_groups": ("release_type", "distributor", "themes")},
     "e5_nosource": {**LARGE, "drop_groups": ("source_strength",)},
+    # E4 follow-up, one group each (E4 without all three crossed the 2% trigger)
+    "e4_norelease": {**LARGE, "drop_groups": ("release_type",)},
+    "e4_nodistributor": {**LARGE, "drop_groups": ("distributor",)},
+    "e4_nothemes": {**LARGE, "drop_groups": ("themes",)},
     "smoke": {"sample_frac": 0.01, "epochs": 1},  # Task 11 Step 4 smoke run: 1% of the films, 1 epoch
 }
 
