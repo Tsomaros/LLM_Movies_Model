@@ -5,14 +5,16 @@ checks a fixed sample of 2,000 validation films, drawn so the share with revenue
 checkpoint is scored once on the whole validation split (5,144 films with a target). Those full-split numbers are the
 ones compared below.
 
-Table produced by `python -m llm_movies.eval.compare_runs --runs e1_small,e1_large`:
-
-Metrics are the best checkpoint's on the full validation split (`full_validation` in `best/state.json`); check pinball is the early-stopping metric on the run's validation sample. — means not available yet.
+Table produced by `python -m llm_movies.eval.compare_runs --runs e1_small,e1_large,e2_anon,e3_notext,e4_noleak,e5_nosource`. Metric columns are on the full split. "check pinball" is the early-stopping metric on the 2,000-film sample:
 
 | run | best step | stopped | val pinball | revenue mae_log | revenue within_2x | revenue coverage_80 | score mae | score coverage_80 | check pinball |
 |---|---|---|---|---|---|---|---|---|---|
 | e1_small | 558 | patience | 0.1911 | 1.567 | 0.302 | 0.724 | 0.567 | 0.698 | 0.1931 |
 | e1_large | 372 | patience | 0.1836 | 1.579 | 0.266 | 0.672 | 0.529 | 0.763 | 0.1848 |
+| e2_anon | 372 | patience | 0.1855 | 1.565 | 0.290 | 0.756 | 0.547 | 0.740 | 0.1856 |
+| e3_notext | 558 | patience | 0.1825 | 1.461 | 0.333 | 0.688 | 0.539 | 0.694 | 0.1833 |
+| e4_noleak | 620 | patience | 0.1875 | 1.507 | 0.329 | 0.589 | 0.529 | 0.637 | 0.1911 |
+| e5_nosource | 372 | patience | 0.1849 | 1.549 | 0.281 | 0.679 | 0.546 | 0.734 | 0.1854 |
 
 ## E1: model size (Qwen3-0.6B-Base vs Qwen3-1.7B-Base)
 
@@ -44,7 +46,47 @@ What the rule does not weigh:
   - Serving on CPU should take about 270 s at 832 tokens, against about 110 s.
   - E2–E5 on 1.7B cost about 4 × 3 sessions.
 
-## E2–E5
+## E2–E5 (all on Qwen3-1.7B-Base, against `e1_large`)
 
-Not run yet. The owner confirmed the E1 result on 2026-11-14, so they run on Qwen3-1.7B-Base: each config extends
-`e1_large.yaml` and changes only what its experiment tests. `e1_large` is their reference row.
+Each run is `e1_large` with one change, on the same seed and data. Changes are relative to `e1_large`'s full-split
+pinball, 0.18358. A positive change means worse without the inputs.
+
+| Run | Without | val pinball | relative change | revenue `mae_log` | score `mae` |
+|---|---|---|---|---|---|
+| e2_anon | names (anonymized) | 0.18553 | +1.06% | −0.014 | +0.018 |
+| e3_notext | synopsis, tagline | 0.18246 | **−0.61%** | **−0.118** | +0.011 |
+| e4_noleak | release type, distributor, themes | 0.18747 | **+2.12%** | −0.072 | +0.000 |
+| e5_nosource | source strength | 0.18488 | +0.71% | −0.030 | +0.018 |
+
+**Noise:** each comparison is one run per arm, with no repeat seed.
+- Every ablation lowers revenue `mae_log` compared with `e1_large`, and `e1_large` is also worse on revenue than
+  `e1_small`. So `e1_large`'s revenue number is probably on the unlucky side of run-to-run noise.
+- Changes of about 1% in pinball and about 0.03 in `mae_log` are within what one seed can't separate.
+
+**E2, names (rule: analysis only; names stay unless removing them improves pinball).**
+- Anonymized names make pinball 1.06% worse.
+- Score `mae` gets worse by 0.018, and revenue barely moves.
+- **Names stay.** Recorded gap: +1.06% pinball, which is the value of real names over placeholders.
+
+**E3, free text (rule: analysis only; text stays unless removing it improves pinball).**
+- Without synopsis and tagline, pinball is 0.61% better.
+- Revenue `mae_log` is 0.118 better, the largest effect in the set, and within 2× rises from 0.266 to 0.333.
+- Score `mae` is 0.011 worse.
+- **By the rule as written, text goes, because removing it improved pinball.** The rule sets no minimum, and 0.61% is
+  inside single-seed noise.
+- The revenue gain is large, though, and dropping the synopsis also cuts most of the prompt length, so CPU serving
+  time drops a lot. **Decision pending with the owner.**
+
+**E4, fields that may carry late knowledge (rule: if removing them worsens pinball by more than 2% relative, find which
+group and whether that gain is plausible before release; decide to keep, fix or drop).**
+- Without release type, distributor and themes, pinball is **2.12% worse**, so the rule triggers.
+- The loss comes from the ranges, not the medians:
+  - revenue `mae_log` is 0.072 better and score `mae` is unchanged;
+  - 80% coverage falls (revenue 0.672 to 0.589, score 0.763 to 0.637);
+  - both pinballs are worse (revenue +0.003, score +0.006).
+- So these fields mainly help the model judge how uncertain a film is.
+- One run can't tell which of the three groups carries it. **Decision pending with the owner.**
+
+**E5, source strength (rule: keep only if it improves pinball by at least 1% relative, otherwise drop permanently).**
+- With `source_strength`, pinball is 0.70% better than without it (0.18358 against 0.18488).
+- That is under 1%, so **`source_strength` is dropped permanently** (`drop_groups` in `final.yaml`).

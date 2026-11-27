@@ -1,6 +1,23 @@
 # Progress
 
 ## Now
+- 2026-11-27: **Phase 2 Task 12, E2-E5 runs done (owner, Colab, 2026-11-15 to 11-27). Rules applied; E3 and E4 wait on the owner.**
+  - All four stopped on patience and have `full_validation` (5,144 films).
+  - Pinball relative to `e1_large` (0.18358):
+    - E2 (anonymized names): +1.06%;
+    - E3 (no synopsis or tagline): −0.61%, with revenue `mae_log` 0.118 better;
+    - E4 (no release type, distributor or themes): +2.12%;
+    - E5 (no source strength): +0.71%.
+  - **E2: names stay.** The recorded gap is +1.06%.
+  - **E5: `source_strength` is dropped permanently,** because its gain of 0.70% is under the 1% bar. It goes into
+    `drop_groups` in `final.yaml`.
+  - **E3 is pending.** Under the rule as written, text goes, because removing it improved pinball and the rule sets no
+    minimum. But 0.61% is within one-seed noise, while the revenue gain and a much shorter prompt argue for it.
+  - **E4 is pending.** The 2.12% worsening is over the 2% trigger. It comes from the ranges (coverage drops) rather than
+    the medians. One run can't say which group carries it.
+  - Every ablation beats `e1_large` on revenue `mae_log`, so single-seed noise is large. There is no repeat-seed run.
+  - Details are in `reports/experiments.md`. Task 12 Step 2 is ticked. Step 3 is written except the E3 and E4
+    decisions. Step 4 (`final.yaml`) waits on them.
 - 2026-11-14: **Phase 2 Task 12, E1 runs done (owner, Colab T4). Under the rule, the larger model wins; owner to confirm.**
   - Both runs stopped on patience: `e1_small` with its best at step 558 of about 1,240, and `e1_large` at step 372
     (3 Colab sessions, resumed across days).
