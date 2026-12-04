@@ -5,7 +5,7 @@ checks a fixed sample of 2,000 validation films, drawn so the share with revenue
 checkpoint is scored once on the whole validation split (5,144 films with a target). Those full-split numbers are the
 ones compared below.
 
-Table produced by `python -m llm_movies.eval.compare_runs --runs e1_small,e1_large,e2_anon,e3_notext,e4_noleak,e5_nosource`. Metric columns are on the full split. "check pinball" is the early-stopping metric on the 2,000-film sample:
+Table produced by `python -m llm_movies.eval.compare_runs --runs e1_small,e1_large,e2_anon,e3_notext,e4_noleak,e4_norelease,e4_nodistributor,e4_nothemes,e5_nosource`. Metric columns are on the full split. "check pinball" is the early-stopping metric on the 2,000-film sample:
 
 | run | best step | stopped | val pinball | revenue mae_log | revenue within_2x | revenue coverage_80 | score mae | score coverage_80 | check pinball |
 |---|---|---|---|---|---|---|---|---|---|
@@ -14,6 +14,9 @@ Table produced by `python -m llm_movies.eval.compare_runs --runs e1_small,e1_lar
 | e2_anon | 372 | patience | 0.1855 | 1.565 | 0.290 | 0.756 | 0.547 | 0.740 | 0.1856 |
 | e3_notext | 558 | patience | 0.1825 | 1.461 | 0.333 | 0.688 | 0.539 | 0.694 | 0.1833 |
 | e4_noleak | 620 | patience | 0.1875 | 1.507 | 0.329 | 0.589 | 0.529 | 0.637 | 0.1911 |
+| e4_norelease | 372 | patience | 0.1828 | 1.562 | 0.287 | 0.696 | 0.532 | 0.749 | 0.1856 |
+| e4_nodistributor | 372 | patience | 0.1810 | 1.539 | 0.289 | 0.724 | 0.531 | 0.755 | 0.1817 |
+| e4_nothemes | 186 | patience | 0.1834 | 1.529 | 0.309 | 0.755 | 0.541 | 0.771 | 0.1862 |
 | e5_nosource | 372 | patience | 0.1849 | 1.549 | 0.281 | 0.679 | 0.546 | 0.734 | 0.1854 |
 
 ## E1: model size (Qwen3-0.6B-Base vs Qwen3-1.7B-Base)
@@ -91,6 +94,33 @@ group and whether that gain is plausible before release; decide to keep, fix or 
 - **Next step (owner, 2026-11-27): three single-group runs** on `e1_large`, each without one group:
   `e4_norelease`, `e4_nodistributor`, `e4_nothemes`. Then judge whether the group that carries the gain is plausible
   before release, and keep, fix or drop it.
+
+### E4 follow-up: one group at a time
+
+| Run | Without | val pinball | relative change | revenue pinball | score pinball | revenue coverage_80 |
+|---|---|---|---|---|---|---|
+| e1_large | nothing | 0.18358 | 0 | 0.5070 | 0.1681 | 0.672 |
+| e4_noleak | all three | 0.18747 | +2.12% | 0.5099 | 0.1741 | 0.589 |
+| e4_norelease | release type | 0.18283 | −0.41% | 0.5002 | 0.1689 | 0.696 |
+| e4_nodistributor | distributor | 0.18104 | −1.39% | 0.4914 | 0.1684 | 0.724 |
+| e4_nothemes | themes | 0.18342 | −0.09% | 0.4934 | 0.1720 | 0.755 |
+
+- **No single group carries the E4 loss.** Removing any one of them matches `e1_large` or slightly improves on it.
+  - Only removing all three was worse.
+  - That run is unusual: its best came at step 620 against 372 for the others, and its ranges are much narrower
+    (revenue median width 21.9× against 57-77×), so coverage falls.
+- **No sign of a leak.** A field carrying late knowledge would help validation, so removing it would hurt. None of the
+  three does that alone.
+- **Noise:** across the eight 1.7B runs with one change each, pinball spans 0.1810 to 0.1875, about ±1.8% around
+  `e1_large`.
+  - `e1_large` ranks 1st of 8 on score pinball but 7th of 8 on revenue pinball.
+  - So differences under about 2% here, E3's and E5's included, can't be told apart from seed noise.
+- **Recommendation: keep all three groups.**
+  - The only direct test of dropping them together came out worse.
+  - Dropping one alone brings nothing beyond noise.
+  - Distributor's −1.39% is the largest change, and it is still inside the noise band.
+- **Untested:** `final.yaml` will drop text and `source_strength` together, a combination no run has tested. The Task 13
+  run shows how it does, against `e1_large`.
 
 **E5, source strength (rule: keep only if it improves pinball by at least 1% relative, otherwise drop permanently).**
 - With `source_strength`, pinball is 0.70% better than without it (0.18358 against 0.18488).
