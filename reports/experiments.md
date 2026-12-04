@@ -119,9 +119,25 @@ group and whether that gain is plausible before release; decide to keep, fix or 
   - The only direct test of dropping them together came out worse.
   - Dropping one alone brings nothing beyond noise.
   - Distributor's −1.39% is the largest change, and it is still inside the noise band.
+- **Decision (owner, 2026-12-04): keep all three groups.**
 - **Untested:** `final.yaml` will drop text and `source_strength` together, a combination no run has tested. The Task 13
   run shows how it does, against `e1_large`.
 
 **E5, source strength (rule: keep only if it improves pinball by at least 1% relative, otherwise drop permanently).**
 - With `source_strength`, pinball is 0.70% better than without it (0.18358 against 0.18488).
 - That is under 1%, so **`source_strength` is dropped permanently** (`drop_groups` in `final.yaml`).
+
+## Decisions and `final.yaml`
+
+| Experiment | Decision |
+|---|---|
+| E1 | Qwen3-1.7B-Base |
+| E2 | names stay (`anonymize: false`) |
+| E3 | `synopsis` and `tagline` dropped |
+| E4 | `release_type`, `distributor` and `themes` stay |
+| E5 | `source_strength` dropped |
+
+`configs/train/final.yaml` extends `e1_large.yaml`:
+- `sample_frac: 1.0`;
+- `val_sample: null`, so every check scores the whole validation split;
+- `drop_groups: [synopsis, tagline, source_strength]`.

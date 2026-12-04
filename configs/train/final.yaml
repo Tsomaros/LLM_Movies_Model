@@ -1,0 +1,8 @@
+# Task 13 full run, from the Task 12 decisions (reports/experiments.md):
+# E1 Qwen3-1.7B-Base (via e1_large); E2 names stay; E3 synopsis and tagline dropped; E4 release type, distributor and
+# themes stay; E5 source_strength dropped. All training films, and every check on the whole validation split.
+extends: e1_large.yaml
+run_name: final
+sample_frac: 1.0
+val_sample: null
+drop_groups: [synopsis, tagline, source_strength]

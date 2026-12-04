@@ -80,6 +80,8 @@ EXPERIMENTS = {
     "e4_norelease": {**LARGE, "drop_groups": ("release_type",)},
     "e4_nodistributor": {**LARGE, "drop_groups": ("distributor",)},
     "e4_nothemes": {**LARGE, "drop_groups": ("themes",)},
+    # Task 12 Step 4: the full run from the experiment decisions (reports/experiments.md)
+    "final": {**LARGE, "sample_frac": 1.0, "val_sample": None, "drop_groups": ("synopsis", "tagline", "source_strength")},
     "smoke": {"sample_frac": 0.01, "epochs": 1},  # Task 11 Step 4 smoke run: 1% of the films, 1 epoch
 }
 

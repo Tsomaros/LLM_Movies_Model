@@ -198,12 +198,12 @@ Candidates: `Qwen/Qwen3-0.6B-Base`, `Qwen/Qwen3-1.7B-Base`, `meta-llama/Llama-3.
 - `compare(run_names: list[str], api=None, repo=...) -> str` (markdown: one row per run from each `best/state.json`: validation pinball, revenue `mae_log`, `within_2x`, `coverage_80`, score `mae`, `coverage_80`, best step, stopped reason); CLI `python -m llm_movies.eval.compare_runs --runs a,b,... --out reports/experiments.md`.
 - [x] **Step 1:** Failing test `test_compare_table_from_fake_states` → implement → PASS → commit `feat(eval): compare runs`.
 - [x] **Step 2:** Run E1 (both sizes), then E2–E5 on the chosen size (Dimitris on Kaggle, several sessions).
-- [ ] **Step 3:** Write `reports/experiments.md` with the table and these pre-set decision rules:
+- [x] **Step 3:** Write `reports/experiments.md` with the table and these pre-set decision rules:
   - E1: keep the larger model only if it improves revenue `mae_log` by ≥ 0.03 **or** score `mae` by ≥ 0.02 **and** its CPU time passes Task 10's limit (≤ 300 s for batch 13 at max_len 768).
   - E2 (anonymized names), E3 (no text): analysis only; record the gap. Names and text stay unless removing them improves validation pinball.
   - E4: if removing `release_type`/`distributor`/`themes` worsens validation pinball by > 2% relative, look at which group and whether that gain is plausible before release; decide with Dimitris to keep, fix or drop it.
   - E5: keep `source_strength` only if it improves validation pinball by ≥ 1% relative; otherwise add it to `drop_groups` permanently.
-- [ ] **Step 4:** Decisions recorded in `reports/experiments.md` and `PROGRESS.md`; `configs/train/final.yaml` written from them (`sample_frac: 1.0`). Commit `docs: experiment results and final config`.
+- [x] **Step 4:** Decisions recorded in `reports/experiments.md` and `PROGRESS.md`; `configs/train/final.yaml` written from them (`sample_frac: 1.0`). Commit `docs: experiment results and final config`.
 
 ### Task 13: Full training run
 

@@ -205,7 +205,9 @@ or by editing the `CONFIG` line on Kaggle (which has no forms), then run all cel
   - `e3_notext`: no synopsis or tagline;
   - `e4_noleak`: no release type, distributor or themes;
   - `e5_nosource`: no source strength;
-  - `e4_norelease`, `e4_nodistributor`, `e4_nothemes`: the E4 follow-up, without one of those groups each.
+  - `e4_norelease`, `e4_nodistributor`, `e4_nothemes`: the E4 follow-up, without one of those groups each;
+- `final`: the Task 13 full run from the experiment decisions: 1.7B, all training films, every check on the whole
+  validation split, without synopsis, tagline and source strength.
 
 Each config has its own `run_name`, so its checkpoints (in `Tsomaros/llm-movies-runs`) and its W&B run are separate.
 

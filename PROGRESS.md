@@ -1,6 +1,25 @@
 # Progress
 
 ## Now
+- 2026-12-04: **Phase 2 Task 12 done: the E4 follow-up is settled and `final.yaml` is written.**
+  - E4 single-group runs, pinball relative to `e1_large`: without release type −0.41%, without distributor −1.39%,
+    without themes −0.09%.
+    - No single group carries the +2.12% from dropping all three. That run is the odd one out (best at step 620,
+      very narrow ranges).
+    - No sign of a leak, because no field alone helps validation.
+  - **Noise:** the eight one-change 1.7B runs span about ±1.8% in pinball. `e1_large` ranks 1st of 8 on score
+    pinball and 7th of 8 on revenue pinball.
+  - **The owner decided to keep all three E4 groups.**
+  - **`configs/train/final.yaml`:**
+    - extends `e1_large`;
+    - `sample_frac` 1.0, `val_sample` null;
+    - `drop_groups` [synopsis, tagline, source_strength].
+    - It is in the notebook dropdown and the README, and the tests pin it. The test-auditor ran 4 mutants and all were
+      caught; the code-reviewer found nothing.
+  - **Untested combination:** no run has dropped text and source strength together. Task 13 shows how it does.
+  - **Cost to expect:** every check on all 5,144 validation films with 1.7B, about 4 per epoch, on all training films.
+    So many Colab sessions, all resumable. Shorter prompts without the synopsis help.
+  - Next: Task 13 Step 1, the owner runs `final` on Colab.
 - 2026-11-27: **E3 and E4 decisions (owner).**
   - **E3: text goes,** following the rule. `synopsis` and `tagline` go into `drop_groups` in `final.yaml`, along with
     E5's `source_strength`.
