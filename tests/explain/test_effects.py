@@ -50,10 +50,12 @@ CFG = TrainConfig(run_name="t", base_model="unused", anonymize=False)
 
 
 class FakePredictor:
-    """revenue_log 16 and score 6, moved by substrings of the text; p10 and p90 are the median -1 and +1."""
+    """revenue_log 16 and score 6 (or score_base), moved by substrings of the text; p10 and p90 are the median -1 and
+    +1, and with `spread` a director also pushes them away from the median, p90 twice as far as p10."""
 
-    def __init__(self, cfg=CFG, calibration=None, jitter=0.0):
+    def __init__(self, cfg=CFG, calibration=None, jitter=0.0, spread=0.0, score_base=6.0):
         self.cfg, self.calibration, self.jitter = cfg, calibration, jitter
+        self.spread, self.score_base = spread, score_base
         self.calls = []  # (texts, batch_size)
 
     def predict_texts(self, texts, batch_size=16):
@@ -61,8 +63,10 @@ class FakePredictor:
         out = []
         for i, text in enumerate(texts):  # jitter: the same text scores differently at another place in the batch
             revenue = 16.0 + 0.5 * ("Nolan" in text) + 1.0 * ("Budget: $200M" in text) + self.jitter * i
-            score = 6.0 + 0.3 * ("Nolan" in text) - 0.1 * ("Budget: $200M" in text) + self.jitter * i
-            out.append([[revenue - 1, revenue, revenue + 1], [score - 1, score, score + 1]])
+            score = self.score_base + 0.3 * ("Nolan" in text) - 0.1 * ("Budget: $200M" in text) + self.jitter * i
+            low = 1 + self.spread * ("Nolan" in text)
+            high = 1 + 2 * self.spread * ("Nolan" in text)
+            out.append([[revenue - low, revenue, revenue + high], [score - low, score, score + high]])
         return np.array(out, dtype=np.float32)
 
 
@@ -80,6 +84,13 @@ def test_sign_convention():
     assert e["budget"].score_delta == pytest.approx(-0.1, abs=1e-5)
     assert (e["cast"].revenue_x, e["cast"].score_delta) == (1.0, 0.0)
     assert all(type(x.revenue_x) is float and type(x.score_delta) is float for x in effects)
+
+
+def test_effect_is_on_the_median():
+    # the director moves p10 by 0.3 and p90 by 0.9 (revenue), p50 by 0.5; only p50 counts
+    e = by_group(measure_effects(FakePredictor(spread=0.2), film(), NV)[1])
+    assert e["director"].revenue_x == pytest.approx(math.exp(0.5))
+    assert e["director"].score_delta == pytest.approx(0.3, abs=1e-5)
 
 
 def test_one_batch_of_1_plus_groups():
@@ -112,18 +123,33 @@ def test_calibration_widens_the_actual_prediction_only():
     assert effects == measure_effects(FakePredictor(), film(), NV)[1]
 
 
+def test_effects_ignore_the_score_clip():
+    # only the clip to [0, 10] moves a calibrated median. Score base 10: the film is 10 + 0.3 - 0.1 = 10.2 (reported as
+    # 10), without the director 9.9, without the budget 10.3. Effects: 10.2 - 9.9 = 0.3 and 10.2 - 10.3 = -0.1.
+    cal = Calibration(revenue_width=0.5, score_width=0.25, n_revenue=9, n_score=9, alpha=0.2, run_name="t")
+    pred, effects = measure_effects(FakePredictor(calibration=cal, score_base=10.0), film(), NV)
+    assert pred[1, 1] == 10.0
+    e = by_group(effects)
+    assert e["director"].score_delta == pytest.approx(0.3, abs=1e-5)
+    assert e["budget"].score_delta == pytest.approx(-0.1, abs=1e-5)
+
+
 def test_measure_many_equals_single():
     films = [film(), film(budget=None), film(director=None), film(budget=5e7), film(writers=[_record("W", 2)])]
-    predictor = FakePredictor()
+    cal = Calibration(revenue_width=0.5, score_width=0.25, n_revenue=9, n_score=9, alpha=0.2, run_name="t")
+    predictor = FakePredictor(calibration=cal)  # so each film's own prediction must be the calibrated one
     many = measure_many(predictor, films, NV, batch_films=2)
     n = 1 + len(active_groups(CFG))
     assert [(len(texts), size) for texts, size in predictor.calls] == [(2 * n, 2 * n), (2 * n, 2 * n), (n, n)]
     assert len(many) == len(films)
     for r, (pred, effects) in zip(films, many, strict=True):
-        single_pred, single_effects = measure_effects(FakePredictor(), r, NV)
+        single_pred, single_effects = measure_effects(FakePredictor(calibration=cal), r, NV)
         np.testing.assert_array_equal(pred, single_pred)
         assert effects == single_effects
     assert many[0][1] != many[1][1]  # the films do differ, so a wrong offset would show
+    by_default = FakePredictor()
+    measure_many(by_default, films, NV)  # four films per batch unless told otherwise
+    assert [size for _, size in by_default.calls] == [4 * n, n]
 
 
 def test_measure_many_of_nothing():
@@ -139,6 +165,9 @@ def test_negligible_filtered():
     score = [Effect(name, 1.0, x) for name, x in [("a", 0.019), ("b", 0.021), ("c", -0.019), ("d", -0.021)]]
     raising, lowering = top(score, "score")
     assert ([e.group for e in raising], [e.group for e in lowering]) == (["b"], ["d"])
+    # exactly 0.02 points is not negligible ("strictly below"); no float revenue_x has |ln| of exactly 0.05
+    raising, lowering = top([Effect("e", 1.0, 0.02), Effect("f", 1.0, -0.02)], "score")
+    assert ([e.group for e in raising], [e.group for e in lowering]) == (["e"], ["f"])
     # each target is filtered on its own
     mixed = [Effect("m", 2.0, 0.001), Effect("n", 1.001, -0.5)]
     assert top(mixed, "revenue") == ([mixed[0]], [])
