@@ -297,8 +297,13 @@ def test_seed_picks_phrasings_and_verbs():
 def test_a_lone_lowering_sentence_does_not_refer_back():
     effects = [Effect("director", 0.5, -0.5)]
     for seed in range(100):
-        for sentence in sentences(template_paragraph(SETS[0][0], effects, seed)):
+        paragraph = template_paragraph(SETS[0][0], effects, seed)
+        for sentence in sentences(paragraph):
             assert not sentence.startswith(("On the other hand", "Meanwhile", "But")), sentence
+        # no connective of any kind: both effect sentences open on their own subject
+        found = [part for part in sentences(paragraph) if mentions(part)]
+        assert len(found) == 2, paragraph
+        assert found[0].startswith("Revenue is ") and found[1].startswith("The score is "), paragraph
 
 
 def test_closings_say_why_the_ranges_are_wide():
@@ -326,6 +331,7 @@ def test_no_effects_still_valid_paragraph():
             paragraph = template_paragraph(pred, effects, seed)
             check_length_and_periods(paragraph)
             assert NO_EFFECTS in paragraph
+            assert EFFECTS_NOTE not in paragraph  # negligible effects get no sentence, so there is nothing to add up
             assert mentions(paragraph) == {}
             assert len(set(sentences(paragraph))) == len(sentences(paragraph))
 
