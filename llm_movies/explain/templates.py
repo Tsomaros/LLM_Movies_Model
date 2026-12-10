@@ -63,13 +63,13 @@ _STARTS = {
 NO_EFFECTS = "No single input stands out as shifting either estimate by much."
 CLOSINGS = (
     "Both ranges are wide because box office is hard to predict before a movie opens.",
-    "The ranges stay wide, since box office is hard to forecast before a movie reaches theatres.",
+    "The ranges stay wide, since box office is hard to call before a movie reaches theatres.",
     "These ranges are broad because ticket sales are hard to predict before a movie opens.",
 )
 CAVEATS = (
     "These figures are estimates and not promises, so treat each one as a guide rather than a certainty.",
     "Word of mouth, critics and sheer luck can still move the final results a long way.",
-    "A surprise hit or a sharp flop remains possible, even when an estimate looks confident.",
+    "A surprise hit or a sharp flop is still possible, even when an estimate looks confident.",
     "Outcomes near the edges of each range are less common than outcomes near the middle, but they do happen.",
     "Only what is known beforehand goes into this view, and plenty can change after that.",
 )

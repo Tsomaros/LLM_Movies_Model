@@ -157,6 +157,28 @@ def test_mentions_nothing_else():
         assert not stems(rest) & banned, (stems(rest) & banned, paragraph)
 
 
+def test_no_phrase_word_hides_inside_a_fixed_sentence():
+    banned = {w for ps in GROUP_PHRASES.values() for p in ps for w in re.findall(r"[a-z]+", p.lower())} - {"the", "and", "of", "s"}
+    starts = [start for options in templates._STARTS.values() for start in options]
+    for text in [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS, *starts, *RAISE_WORDS, *LOWER_WORDS]:
+        plain = re.sub(r"\{\w+\}", " ", text).lower()
+        assert not [word for word in banned if word in plain], text
+
+
+def test_random_sets_cover_the_edge_cases():
+    effects = [e for _, listed in SETS for e in listed]
+    assert {0, 13} <= {len(listed) for _, listed in SETS}
+    assert {math.exp(0.05), math.exp(-0.05)} <= {e.revenue_x for e in effects}
+    assert {0.02, -0.02} <= {e.score_delta for e in effects}
+    assert min(e.revenue_x for e in effects) < 0.05 and max(e.revenue_x for e in effects) > 10
+    revenues = [math.exp(pred[0, 1]) for pred, _ in SETS]
+    assert any(949e3 < r < 1e6 for r in revenues) and any(r > 1.19e9 for r in revenues)
+    scores = [pred[1, 1] for pred, _ in SETS]
+    assert min(scores) <= 0.1 and max(scores) >= 9.9
+    assert any({e.group for part in top(listed, "revenue") for e in part} & {e.group for part in top(listed, "score") for e in part}
+               for _, listed in SETS)
+
+
 def test_fixed_sentences_carry_no_target_with_a_direction():
     for text in [*CLOSINGS, *CAVEATS, NO_EFFECTS, *OPENINGS]:
         assert not words_in(text, (*RAISE_WORDS, *LOWER_WORDS)), text
