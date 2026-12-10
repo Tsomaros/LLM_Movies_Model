@@ -95,9 +95,9 @@ def fit_calibration(predictor: Predictor, df: pd.DataFrame, alpha: float = 0.2) 
 def _report(predictor: Predictor, df: pd.DataFrame, cal: Calibration) -> str:
     val = df[df["split"] == "validation"]
     raw = predictor.predict_frame(val, calibrated=False)
+    (rev, rev_true), (sco, sco_true) = (_known(val, c) for c in _COLUMNS)
     results = []  # per version of the predictions: [(coverage, width) for revenue, then for score]
     for pred in (raw, apply(raw, cal)):
-        (rev, rev_true), (sco, sco_true) = (_known(val, c) for c in _COLUMNS)
         revenue = revenue_metrics(pred[rev, 0], rev_true)
         score = score_metrics(pred[sco, 1], sco_true, np.ones(len(sco_true)))  # coverage and width are unweighted
         results.append([(revenue["coverage_80"], revenue["median_width_x"]), (score["coverage_80"], score["median_width"])])
@@ -119,6 +119,8 @@ def _report(predictor: Predictor, df: pd.DataFrame, cal: Calibration) -> str:
         "The revenue width is in natural-log dollars, the score width in score points.",
         "",
         f"## Check on the {len(val)} validation films",
+        "",
+        f"Films with a known value: revenue {len(rev_true)}, score {len(sco_true)}.",
         "",
         "| target | coverage before | coverage after | median width before | median width after |",
         "|---|---|---|---|---|",

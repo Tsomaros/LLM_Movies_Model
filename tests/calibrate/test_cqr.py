@@ -173,6 +173,7 @@ def test_run_report_numbers_hand_worked(monkeypatch, tmp_path):
     assert cal == Calibration(revenue_width=0.5, score_width=2.0, n_revenue=4, n_score=5, alpha=0.2, run_name="t")
     report = out.read_text(encoding="utf-8")
     assert "alpha 0.2 (target coverage 80%)" in report and "5 validation films" in report
+    assert "Films with a known value: revenue 4, score 5." in report
     assert "| revenue | 0.5000 | 4 |" in report and "| score | 2.0000 | 5 |" in report
     # revenue: 1 of 4 known films inside [16, 18], 3 inside [15.5, 18.5]; widths exp(2) and exp(3)
     assert "| revenue | 25.0% | 75.0% | 7.39x | 20.09x |" in report
@@ -235,6 +236,7 @@ def test_run_fits_uploads_and_reports(tiny_lm, tiny_tokenizer, tmp_path):
     assert before[1] != after[1] and before[3] != after[3]  # so the two columns cannot be swapped unnoticed
     assert f"| revenue | {cal.revenue_width:.4f} | 4 |" in report and f"| score | {cal.score_width:.4f} | 4 |" in report
     assert "t@step10" in report and "5 validation films" in report
+    assert "Films with a known value: revenue 4, score 4." in report
 
     # a second run, with a calibration.json already there and a local data folder, gives the same widths and report
     df.to_parquet(tmp_path / "films.parquet")
