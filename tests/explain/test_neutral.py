@@ -181,6 +181,9 @@ def test_neutralize_missing_people(nv):
 def test_absent_source_stays_absent(nv):
     r = film(source_material=None, franchise=None, installment=None)
     assert neutralize(r, "source_franchise", nv) == r
+    # only the source stays absent: a sequel with no known source still loses its franchise
+    out = neutralize(film(source_material=None, franchise="X", installment=3), "source_franchise", nv)
+    assert (out.source_material, out.franchise, out.installment) == (None, None, None)
 
 
 def test_absent_countries_stay_absent(nv):
