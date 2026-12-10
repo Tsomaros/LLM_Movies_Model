@@ -1,4 +1,4 @@
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from pathlib import Path
 
 import pandas as pd
@@ -49,13 +49,13 @@ def train_frame():
         genres=["Drama"], themes=["heist"], runtime=100, language="en", certification="PG", release_type="wide",
         countries=["FR"], competition=2, director_age=50, director=person("B", 3, 30.0, None, 2, 3),
         cast=[person("C2", 3, 10.0, 6.0, 1, 2), person("C3", 5, 30.0, 8.0, 2, 4)],
-        distributor=company("D2", 4, 300.0, 6.5), companies=[company("K2", 3, 30.0, 6.0), company("K3", 5, 50.0, 7.0)],
+        distributor=company("D2", 4, 300.0, 6.5), companies=[company("K2", 3, 30.0, 6.0), company("K3", 5, 500.0, 9.0)],
     )
     third = film(
         genres=["Action"], themes=["revenge"], runtime=131, language="en", certification="PG", release_type="wide",
-        countries=["US"], competition=6, director_age=60, lead_age=34, director=person("C", 5, 50.0, 7.0, 4, 8),
+        countries=["US"], competition=6, director_age=60, lead_age=34, director=person("C", 5, 500.0, 7.0, 4, 8),
         distributor=company("D3", 9, 500.0, 7.5),
-    )
+    )  # director C's revenue and company K3 are outliers: a mean would not give the median
     other = film(
         genres=["War"], themes=["zombies"], runtime=300, language="de", certification="G", release_type="streaming-only",
         countries=["DE"], competition=40, director_age=90, lead_age=90, director=person("Z", 90, 9e9, 9.9, 90, 90),
@@ -63,7 +63,7 @@ def train_frame():
         producers=[person("Z", 90, 9e9, 9.9, 90, 90)], composer=person("Z", 90, 9e9, 9.9, 90, 90),
         distributor=company("Z", 90, 9e9, 9.9), companies=[company("Z", 90, 9e9, 9.9)] * 9,
     )
-    splits = ["calibration", "validation"] * 4
+    splits = ["calibration", "validation", "test", "holdout"] * 2  # made-up rows; the locked sets are never loaded
     return frame([("train", first), ("train", second), ("train", third), *[(s, other) for s in splits]])
 
 
@@ -97,7 +97,7 @@ def test_fit_with_no_known_data():
     out = neutralize(film(genres=["War"], themes=["zombies"], countries=["DE"]), "genres_themes", empty)
     assert (out.genres, out.themes) == ([], [])
     assert neutralize(film(countries=["DE"]), "language_countries", empty).countries == []
-    NeutralValues.from_json(empty.to_json())
+    assert NeutralValues.from_json(empty.to_json()) == empty
 
 
 def test_neutral_json_roundtrip(nv):
@@ -110,6 +110,18 @@ def test_groups_cover_every_field_once():
     assert set(listed) | {"release_year", "release_month"} == {f.name for f in fields(ResolvedFilm)}
     assert set(GROUP_HIDE) == set(GROUPS)
     assert all(hide <= set(HIDEABLE) for hide in GROUP_HIDE.values())
+
+
+def test_group_hide_matches_render():
+    # By hand from render.HIDEABLE: a set only where hiding those names removes every field of the group
+    # (director, cast, competition, genres, certification, runtime and language can never be hidden).
+    assert GROUP_HIDE == {
+        "director": set(), "cast": set(), "writers": {"writers"},
+        "production": {"producers", "composer", "companies"}, "distributor": {"distributor"}, "budget": {"budget"},
+        "release_timing": set(), "genres_themes": set(), "source_franchise": {"source_material", "franchise"},
+        "rating_runtime": set(), "language_countries": set(), "text": {"synopsis", "tagline"},
+        "source_strength": {"source_strength"},
+    }
 
 
 def expected_changes(r, nv):
@@ -132,10 +144,16 @@ def expected_changes(r, nv):
 
 @pytest.mark.parametrize("group", GROUPS)
 def test_each_group_changes_only_its_fields(group, golden_film, nv):
-    before = golden_film.to_json()
-    out = neutralize(golden_film, group, nv)
-    assert asdict(out) == {**asdict(golden_film), **expected_changes(golden_film, nv)[group]}
-    assert golden_film.to_json() == before  # the input is not mutated
+    # Toy Story 4 already holds the neutral value in these six fields, so give each one something to lose.
+    r = replace(
+        golden_film, runtime=142, release_type="limited", language="ja", source_material="novel", collaborations=2,
+        source_strength=88,
+    )
+    before = r.to_json()
+    out = neutralize(r, group, nv)
+    assert asdict(out) == {**asdict(r), **expected_changes(r, nv)[group]}
+    assert [f for f in GROUPS[group] if getattr(out, f) == getattr(r, f)] == []  # every field had to change
+    assert r.to_json() == before  # the input is not mutated
 
 
 def test_neutralize_idempotent(golden_film, nv):
@@ -177,6 +195,9 @@ def test_active_groups_for_final():
     (("producers", "composer", "companies"), ["production"]),
     (("source_material",), ["source_strength"]),  # dropping the source hides its strength too
     (("source_material", "franchise"), ["source_franchise", "source_strength"]),
+    (("franchise",), []),
+    # with everything hideable dropped, the groups render cannot fully hide still stay
+    (HIDEABLE, ["writers", "production", "distributor", "budget", "source_franchise", "text", "source_strength"]),
 ])
 def test_active_groups_drops(dropped, gone):
     cfg = TrainConfig(run_name="t", base_model="m", drop_groups=dropped)
