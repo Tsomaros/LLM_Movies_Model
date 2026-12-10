@@ -233,3 +233,10 @@ Each config has its own `run_name`, so its checkpoints (in `Tsomaros/llm-movies-
     run would resume from it and stop at once.
   - Check that a `best` checkpoint appears under `smoke/` on the Hub, then force a restart and check that the run
     resumes.
+
+# Phase 3: calibration (`13_calibrate.ipynb`)
+
+One run on a **Colab T4**, after the `final` training run has a `best` checkpoint. It needs the Colab Secret `HF_TOKEN`
+(write access). It fits the conformal widths on the calibration films, uploads `runs/final/calibration.json` to
+`Tsomaros/llm-movies-runs` and writes `reports/phase3_calibration.md`. Download that report from Colab's file panel and
+commit it as `docs: Phase 3 calibration`. Rerunning gives the same widths.

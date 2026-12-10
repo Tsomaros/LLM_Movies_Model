@@ -17,6 +17,7 @@ EXPECTED = [
     "10_model_choice.ipynb",
     "11_train.ipynb",
     "12_speed.ipynb",
+    "13_calibrate.ipynb",
 ]
 NEEDS_TMDB_TOKEN = {"01_pull_tmdb.ipynb", "02_pull_wikidata.ipynb", "03_build_and_export.ipynb"}  # the others read only HF_TOKEN
 CHAINS = {"10_model_choice.ipynb": 2}  # one `&&` chain per runtime part; every other notebook has exactly one

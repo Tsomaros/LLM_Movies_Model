@@ -8,6 +8,7 @@ import torch
 import yaml
 from hub_fakes import FakeHub
 
+from llm_movies.calibrate.cqr import Calibration, apply
 from llm_movies.eval.metrics import revenue_metrics, score_metrics
 from llm_movies.inference.predictor import Predictor
 from llm_movies.model.checkpoint import save_checkpoint
@@ -176,10 +177,43 @@ def test_uncalibrated_when_no_calibration_file(save, load):
     assert predictor.calibration is None and predictor.model_version == "t@step10"
     films = [_film(0), _film(1)]
     np.testing.assert_array_equal(predictor.predict(films), predictor.predict(films, calibrated=False))
-    # a calibration file this code cannot apply yet is refused, not silently ignored
-    hub.files["runs/t/calibration.json"] = b"{}"
-    with pytest.raises(NotImplementedError, match="calibration"):
+
+
+def test_calibration_file_is_loaded_and_applied(save, load):
+    hub, _ = save()
+    cal = Calibration(revenue_width=0.5, score_width=0.25, n_revenue=3, n_score=4, alpha=0.2, run_name="t")
+    df = _frame(3)
+    raw = load(hub, "t").predict_frame(df)
+    hub.files["runs/t/calibration.json"] = cal.to_json().encode()
+    predictor = load(hub, "t")
+    assert predictor.calibration == cal
+    out = predictor.predict_frame(df)
+    assert not np.allclose(out, raw, atol=1e-3)
+    np.testing.assert_allclose(out, apply(raw, cal), atol=1e-5)
+    np.testing.assert_array_equal(predictor.predict_frame(df, calibrated=False), raw)
+    texts = [render(ResolvedFilm.from_json(t), frozenset(CFG.drop_groups), anonymize=CFG.anonymize) for t in df["resolved_json"]]
+    np.testing.assert_array_equal(predictor.predict_texts(texts), raw)
+
+
+def test_calibration_of_another_run_is_refused(save, load):
+    hub, _ = save()
+    other = Calibration(revenue_width=0.5, score_width=0.25, n_revenue=3, n_score=4, alpha=0.2, run_name="other")
+    hub.files["runs/t/calibration.json"] = other.to_json().encode()
+    with pytest.raises(ValueError, match="other"):
         load(hub, "t")
+
+
+def test_checkpoint_of_another_run_is_refused(save, load):
+    hub, _ = save()
+    for name in [n for n in hub.files if n.startswith("runs/t/")]:
+        hub.files[name.replace("runs/t/", "runs/copy/")] = hub.files[name]
+    with pytest.raises(ValueError, match="copy"):
+        load(hub, "copy")
+
+
+def test_hub_repo_argument_overrides_the_saved_one(save, load):
+    hub, _ = save()  # the saved config says me/runs
+    assert load(hub, "t", hub_repo="me/other").cfg.hub_repo == "me/other"
 
 
 @pytest.mark.parametrize("missing", ["train_config.yaml", "state.json"])
