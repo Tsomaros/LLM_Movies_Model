@@ -1,14 +1,18 @@
 # Progress
 
 ## Now
+- 2026-12-10: **Phase 3 Task 2 code done: conformal calibration** (`llm_movies/calibrate/cqr.py`,
+  `notebooks/13_calibrate.ipynb`). `Predictor.predict` now applies `runs/<run>/calibration.json` when it exists. Full
+  suite 1307 passed, ruff clean; code-reviewer and test-auditor done. Tested with the tiny model only.
+  - **Owner next (Task 2 Step 5, T4):** push first (the notebook clones from GitHub), run `13_calibrate.ipynb`, download
+    `reports/phase3_calibration.md` from Colab and commit it as `docs: Phase 3 calibration`. If validation coverage is
+    more than 3 points off 80%, record it as a time-shift finding; do not refit on validation.
+  - Open: `calibration.json` does not record the checkpoint step, so a retrained `best` would silently get old widths.
+    Spec section 8 reuses the widths for the all-years retrain; a new run name would be refused by `from_hub`.
+  - Next: Task 3 (effect groups and neutral values); it does not need the Step 5 results.
 - 2026-12-10: **Phase 3 Task 1 done: one inference entry point** (`llm_movies/inference/predictor.py`,
   `Predictor.from_hub`). Full suite 1278 passed, ruff clean; code-reviewer and test-auditor done. Tested with the tiny
   model only, not against the real `final` run on the Hub.
-  - Until Task 2: `calibration` stays None, `calibrated=True` does nothing, and a `runs/<run>/calibration.json` on the
-    Hub raises `NotImplementedError`. Task 2 replaces that raise and `test_uncalibrated_when_no_calibration_file`.
-  - Minor review points left for Task 2: `from_hub` doesn't check that the saved `cfg.run_name` equals `run_name`; no
-    test covers the `hub_repo` override; its default can be written `TrainConfig.hub_repo`.
-  - Next: Task 2 (conformal calibration).
 - 2026-12-10: **Phase 2 done. Phase 3 plan written:** `docs/superpowers/plans/2026-12-10-phase3-calibration-and-explanations.md`
   (10 tasks; written in the cloud session).
   - Design points: neutral values from train only, CQR widths from calibration only, every check on validation; effect groups
