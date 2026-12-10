@@ -65,8 +65,8 @@ tests/inference/, tests/calibrate/, tests/explain/, tests/eval/test_explain_eval
   - `predict(films: list[ResolvedFilm], *, hidden: frozenset[str] = frozenset(), calibrated: bool = True, batch_size: int = 16) -> np.ndarray` of shape `(N, 2, 3)` in original units (log revenue, score), rendering with `cfg.drop_groups | hidden` and `cfg.anonymize`.
   - `predict_texts(texts: list[str], batch_size=16) -> np.ndarray` (uncalibrated; used by effects so every variant goes through one batch).
   - `predict_frame(df: pd.DataFrame, **kw) -> np.ndarray` (reads `resolved_json`).
-- [ ] **Step 1: Failing tests** (tiny model, fake Hub from `tests/hub_fakes.py`): `test_matches_training_evaluate` (same predictions as `train.evaluate` on a small frame, atol 1e-5), `test_drop_groups_applied` (changing a dropped field's value leaves the output unchanged), `test_order_and_batch_invariant`, `test_config_comes_from_checkpoint` (a different local `final.yaml` is ignored), `test_uncalibrated_when_no_calibration_file`.
-- [ ] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(inference): one predictor entry point`.
+- [x] **Step 1: Failing tests** (tiny model, fake Hub from `tests/hub_fakes.py`): `test_matches_training_evaluate` (same predictions as `train.evaluate` on a small frame, atol 1e-5), `test_drop_groups_applied` (changing a dropped field's value leaves the output unchanged), `test_order_and_batch_invariant`, `test_config_comes_from_checkpoint` (a different local `final.yaml` is ignored), `test_uncalibrated_when_no_calibration_file`.
+- [x] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(inference): one predictor entry point`.
 
 ### Task 2: Conformal calibration
 

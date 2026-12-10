@@ -1,8 +1,16 @@
 # Progress
 
 ## Now
+- 2026-12-10: **Phase 3 Task 1 done: one inference entry point** (`llm_movies/inference/predictor.py`,
+  `Predictor.from_hub`). Full suite 1278 passed, ruff clean; code-reviewer and test-auditor done. Tested with the tiny
+  model only, not against the real `final` run on the Hub.
+  - Until Task 2: `calibration` stays None, `calibrated=True` does nothing, and a `runs/<run>/calibration.json` on the
+    Hub raises `NotImplementedError`. Task 2 replaces that raise and `test_uncalibrated_when_no_calibration_file`.
+  - Minor review points left for Task 2: `from_hub` doesn't check that the saved `cfg.run_name` equals `run_name`; no
+    test covers the `hub_repo` override; its default can be written `TrainConfig.hub_repo`.
+  - Next: Task 2 (conformal calibration).
 - 2026-12-10: **Phase 2 done. Phase 3 plan written:** `docs/superpowers/plans/2026-12-10-phase3-calibration-and-explanations.md`
-  (10 tasks; written in the cloud session, not yet committed). Next: Task 1 (one inference entry point).
+  (10 tasks; written in the cloud session).
   - Design points: neutral values from train only, CQR widths from calibration only, every check on validation; effect groups
     follow `final`'s `drop_groups`, so `text` and `source_strength` are never measured or mentioned (11 groups); "neutral" =
     a nameless person with the role's median record, absent optional fields, typical values for required fields.
