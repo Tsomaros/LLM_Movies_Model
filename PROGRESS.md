@@ -1,6 +1,20 @@
 # Progress
 
 ## Now
+- 2026-12-10: **Phase 2 Task 13 Steps 1-2 done: the full run `final` finished, and `reports/phase2_results.md` is
+  written.**
+  - Run on 5 Colab T4 sessions (2026-12-05 to 12-10), about 9 GPU hours estimated from the commit times.
+  - Stopped on patience at step 1230 (1.5 epochs). The best was at step 615.
+  - **Validation (5,144 films, uncalibrated):**
+    - pinball 0.1749, 4.7% better than `e1_large` and outside the ±1.8% seed noise;
+    - revenue `mae_log` 1.407, within 2× 34.1%, coverage 77.6%;
+    - score `mae` 0.532, coverage 76.3%.
+    - The whole gain is on revenue. Score is unchanged.
+    - It can't be split between more data, no text and no source strength.
+  - **For context only,** the app's calibrated LightGBM: revenue `mae_log` 1.093, score `mae` 0.496. That's on other
+    film sets with 2 more training years, so it isn't a fair comparison; Phase 4 is.
+  - **Open:** the W&B link needs the account name. The report names the project `llm-movies` and the run `final`.
+  - Next: Task 13 Step 3, the Phase 3 (calibration) plan. Phase 2 is done once it's written.
 - 2026-12-04: **Phase 2 Task 12 done: the E4 follow-up is settled and `final.yaml` is written.**
   - E4 single-group runs, pinball relative to `e1_large`: without release type −0.41%, without distributor −1.39%,
     without themes −0.09%.
