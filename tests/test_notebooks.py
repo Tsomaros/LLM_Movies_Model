@@ -422,6 +422,12 @@ def test_notebook_12_syncs_cpu_torch_and_the_train_extra_before_timing():
     assert lines.index(_sync_lines(NB12)[0]) < lines.index(cli_lines(load(NB12))[0])
 
 
+def test_notebook_13_syncs_cuda_torch_and_the_train_extra_and_calibrates_the_final_run():
+    nb13 = NOTEBOOKS[EXPECTED.index("13_calibrate.ipynb")]
+    assert _sync_lines(nb13) == ["!uv sync --frozen --extra train --extra cu132"]
+    assert cli_calls(load(nb13)) == ["!uv run python -m llm_movies.calibrate.cqr --run final"]
+
+
 @pytest.mark.parametrize("name", ["01_pull_tmdb.ipynb", "02_pull_wikidata.ipynb", "03_build_and_export.ipynb"])
 def test_data_notebooks_still_sync_without_extras(name):
     assert _sync_lines(NOTEBOOKS[EXPECTED.index(name)]) == ["!uv sync --frozen"]

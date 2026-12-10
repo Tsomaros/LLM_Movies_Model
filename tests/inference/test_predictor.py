@@ -179,8 +179,19 @@ def test_uncalibrated_when_no_calibration_file(save, load):
     np.testing.assert_array_equal(predictor.predict(films), predictor.predict(films, calibrated=False))
 
 
+class _ModelRepoHub(FakeHub):
+    """Holds only the model repo me/runs: asked about any other repo or repo type, it has nothing."""
+
+    def repo_exists(self, repo_id, repo_type=None):
+        return (repo_id, repo_type) == ("me/runs", "model")
+
+    def hf_hub_download(self, repo_id, filename, repo_type=None, local_dir=None):
+        assert self.repo_exists(repo_id, repo_type), f"{filename} asked of the {repo_type} repo {repo_id}"
+        return super().hf_hub_download(repo_id, filename, repo_type, local_dir)
+
+
 def test_calibration_file_is_loaded_and_applied(save, load):
-    hub, _ = save()
+    hub, _ = save(hub=_ModelRepoHub())
     cal = Calibration(revenue_width=0.5, score_width=0.25, n_revenue=3, n_score=4, alpha=0.2, run_name="t")
     df = _frame(3)
     raw = load(hub, "t").predict_frame(df)
@@ -193,6 +204,13 @@ def test_calibration_file_is_loaded_and_applied(save, load):
     np.testing.assert_array_equal(predictor.predict_frame(df, calibrated=False), raw)
     texts = [render(ResolvedFilm.from_json(t), frozenset(CFG.drop_groups), anonymize=CFG.anonymize) for t in df["resolved_json"]]
     np.testing.assert_array_equal(predictor.predict_texts(texts), raw)
+
+
+def test_unreadable_calibration_file_is_refused(save, load):
+    hub, _ = save()
+    hub.files["runs/t/calibration.json"] = b"{}"  # refused, not silently ignored (that would predict uncalibrated)
+    with pytest.raises(TypeError, match="revenue_width"):
+        load(hub, "t")
 
 
 def test_calibration_of_another_run_is_refused(save, load):

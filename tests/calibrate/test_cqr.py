@@ -1,5 +1,7 @@
 import copy
 import io
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,6 +10,7 @@ import pytest
 from hub_fakes import FakeHub
 from inference.test_predictor import CFG, _frame
 
+from llm_movies.calibrate import cqr
 from llm_movies.calibrate.cqr import Calibration, apply, fit_calibration, fit_width, run
 from llm_movies.eval.metrics import revenue_metrics, score_metrics
 from llm_movies.inference.predictor import Predictor
@@ -98,7 +101,7 @@ def test_json_roundtrip():
 
 
 def test_fit_reads_only_calibration_rows():
-    # intervals are all zero, so each film's score is |truth|
+    # intervals are one point, 1 for revenue and 0 for score, so a film's conformity score is |truth - that point|
     df = pd.DataFrame(
         {
             "split": ["train"] * 3 + ["calibration"] * 4 + ["validation"] * 3,
@@ -110,23 +113,94 @@ def test_fit_reads_only_calibration_rows():
 
     def predict_frame(rows, calibrated=True):
         asked.append(calibrated)
-        return np.zeros((len(rows), 2, 3))
+        pred = np.zeros((len(rows), 2, 3))
+        pred[:, 0] = 1.0
+        return pred
 
     predictor = SimpleNamespace(cfg=SimpleNamespace(run_name="r"), predict_frame=predict_frame)
     cal = fit_calibration(predictor, df)
-    # fewer than 4 known rows, so the width is the largest score of the calibration rows
-    assert cal == Calibration(revenue_width=3.0, score_width=5.0, n_revenue=3, n_score=2, alpha=0.2, run_name="r")
+    # fewer than 4 known rows, so the width is the largest score of the calibration rows: revenue 3 - 1, score 5 - 0
+    assert cal == Calibration(revenue_width=2.0, score_width=5.0, n_revenue=3, n_score=2, alpha=0.2, run_name="r")
     assert asked == [False]  # widths are fitted on raw predictions, never on already widened ones
-    assert fit_calibration(predictor, df, alpha=0.6).revenue_width == 2.0  # ceil(4 * 0.4) = 2nd smallest
+    assert fit_calibration(predictor, df, alpha=0.6).revenue_width == 1.0  # ceil(4 * 0.4) = 2nd smallest of 0, 1, 2
     for column in ("revenue_log", "score"):
         with pytest.raises(ValueError, match=column):
             fit_calibration(predictor, df.assign(**{column: None}))
 
 
-def test_run_fits_uploads_and_reports(tiny_lm, tiny_tokenizer, tmp_path):
+class _RepoSpyHub(FakeHub):
+    """FakeHub keeps one dict for every repo, so remember which repo each file came from or went to."""
+
+    def __init__(self):
+        super().__init__()
+        self.sources, self.targets = {}, {}
+
+    def hf_hub_download(self, repo_id, filename, repo_type=None, local_dir=None):
+        self.sources[filename] = (repo_id, repo_type)
+        return super().hf_hub_download(repo_id, filename, repo_type, local_dir)
+
+    def create_commit(self, repo_id, repo_type, operations, commit_message):
+        self.targets.update({op.path_in_repo: (repo_id, repo_type) for op in operations})
+        super().create_commit(repo_id, repo_type, operations, commit_message)
+
+
+def test_run_report_numbers_hand_worked(monkeypatch, tmp_path):
+    # raw intervals: revenue [16, 18] around 17, score [5, 7] around 6
+    def predict_frame(rows, calibrated=True):
+        pred = np.tile([[16.0, 17.0, 18.0], [5.0, 6.0, 7.0]], (len(rows), 1, 1))
+        return pred + 100.0 if calibrated else pred  # neither the fit nor the report may use calibrated output
+
+    def from_hub(cls, run_name, **kw):
+        return SimpleNamespace(
+            cfg=SimpleNamespace(run_name=run_name, data_repo="me/data"), model_version="t@step10", predict_frame=predict_frame
+        )
+
+    monkeypatch.setattr(Predictor, "from_hub", classmethod(from_hub))
+    df = pd.DataFrame(
+        {
+            "split": ["calibration"] * 5 + ["validation"] * 5,
+            # calibration scores max(q10 - y, y - q90): revenue -1, 0.5, 0, -1 (width 0.5); score -1, 2, -1, -1, -1 (width 2)
+            "revenue_log": [17.0, 18.5, 16.0, 17.0, None] + [17.0, 18.25, 15.75, 20.0, None],
+            "score": [6.0, 9.0, 6.0, 6.0, 6.0] + [6.0, 8.5, 4.0, 9.5, 5.5],
+        }
+    )
+    df.to_parquet(tmp_path / "other_name.parquet")
     hub = FakeHub()
+    out = tmp_path / "new" / "report.md"
+
+    cal = run("t", tmp_path / "other_name.parquet", api=hub, out=out)  # data may name the file itself
+
+    assert cal == Calibration(revenue_width=0.5, score_width=2.0, n_revenue=4, n_score=5, alpha=0.2, run_name="t")
+    report = out.read_text(encoding="utf-8")
+    assert "alpha 0.2 (target coverage 80%)" in report and "5 validation films" in report
+    assert "| revenue | 0.5000 | 4 |" in report and "| score | 2.0000 | 5 |" in report
+    # revenue: 1 of 4 known films inside [16, 18], 3 inside [15.5, 18.5]; widths exp(2) and exp(3)
+    assert "| revenue | 25.0% | 75.0% | 7.39x | 20.09x |" in report
+    # score: 2 of 5 inside [5, 7] (6, 5.5), 4 inside [3, 9] (also 8.5, 4); widths 2 and 6
+    assert "| score | 40.0% | 80.0% | 2.00 | 6.00 |" in report
+
+
+def test_main_passes_its_arguments_to_run(monkeypatch, tmp_path):
+    calls = []
+
+    def fake_run(run_name="final", data=None, **kw):
+        calls.append((run_name, data, kw))
+        return _cal(1.0, 1.0)
+
+    monkeypatch.setattr(cqr, "run", fake_run)
+    cqr.main(["--run", "e1", "--data", str(tmp_path), "--out", str(tmp_path / "r.md")])
+    cqr.main([])
+    assert calls == [
+        ("e1", tmp_path, {"out": tmp_path / "r.md"}),
+        ("final", None, {"out": Path("reports/phase3_calibration.md")}),
+    ]
+
+
+def test_run_fits_uploads_and_reports(tiny_lm, tiny_tokenizer, tmp_path):
+    hub = _RepoSpyHub()
     scaler = TargetScaler([17.0, 6.5], [1.5, 0.8])
-    save_checkpoint(build_predictor(CFG, lm=copy.deepcopy(tiny_lm)), scaler, CFG, {"step": 10}, "best", api=hub)
+    cfg = replace(CFG, data_repo="me/data")  # not the default, so a hardcoded repo name shows
+    save_checkpoint(build_predictor(cfg, lm=copy.deepcopy(tiny_lm)), scaler, cfg, {"step": 10}, "best", api=hub)
     df = _frame(12).assign(split=["train"] * 2 + ["calibration"] * 5 + ["validation"] * 5)
     buffer = io.BytesIO()
     df.to_parquet(buffer)
@@ -140,6 +214,8 @@ def test_run_fits_uploads_and_reports(tiny_lm, tiny_tokenizer, tmp_path):
     cal, report = call()
     assert Calibration.from_json(hub.files["runs/t/calibration.json"].decode()) == cal
     assert "films.parquet" in hub.downloads and "locked.parquet" not in hub.downloads
+    assert hub.sources["films.parquet"] == ("me/data", "dataset")
+    assert hub.targets["runs/t/calibration.json"] == ("me/runs", "model")
     # revenue is unknown for films 1, 5 and 9, the score for films 2 and 7
     assert (cal.n_revenue, cal.n_score) == (4, 4)
 
