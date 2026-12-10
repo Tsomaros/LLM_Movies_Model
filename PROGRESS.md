@@ -1,6 +1,12 @@
 # Progress
 
 ## Now
+- 2026-12-10: **Phase 2 done. Phase 3 plan written:** `docs/superpowers/plans/2026-12-10-phase3-calibration-and-explanations.md`
+  (10 tasks; written in the cloud session, not yet committed). Next: Task 1 (one inference entry point).
+  - Design points: neutral values from train only, CQR widths from calibration only, every check on validation; effect groups
+    follow `final`'s `drop_groups`, so `text` and `source_strength` are never measured or mentioned (11 groups); "neutral" =
+    a nameless person with the role's median record, absent optional fields, typical values for required fields.
+  - Decision gate in Task 10: keep the writer adapter only if ≥ 90% of its paragraphs pass the faithfulness check and read well.
 - 2026-12-10: **Phase 2 Task 13 Steps 1-2 done: the full run `final` finished, and `reports/phase2_results.md` is
   written.**
   - Run on 5 Colab T4 sessions (2026-12-05 to 12-10), about 9 GPU hours estimated from the commit times.

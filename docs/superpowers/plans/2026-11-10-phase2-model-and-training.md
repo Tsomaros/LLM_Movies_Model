@@ -211,4 +211,4 @@ Candidates: `Qwen/Qwen3-0.6B-Base`, `Qwen/Qwen3-1.7B-Base`, `meta-llama/Llama-3.
 
 - [x] **Step 1:** Run `final.yaml` on Kaggle (up to 5 epochs, several sessions, resuming).
 - [x] **Step 2:** `reports/phase2_results.md`: validation metrics of `runs/final/best` (uncalibrated, so coverage is expected to miss 80%; calibration is Phase 3), stopped reason, training time, W&B link, and the app's LightGBM validation numbers from its docs for context only (the fair head-to-head is Phase 4).
-- [ ] **Step 3:** Update `PROGRESS.md`; commit `docs: Phase 2 results`. Phase 2 done; write the Phase 3 plan.
+- [x] **Step 3:** Update `PROGRESS.md`; commit `docs: Phase 2 results`. Phase 2 done; write the Phase 3 plan.
