@@ -95,12 +95,17 @@ def test_matches_training_evaluate(save, load, scaler, tiny_tokenizer):
     hub, model = save()
     df = _frame()
     dataset = FilmDataset(df, scaler, CFG, train=False)
+    seen = []  # evaluate returns only aggregates, so take its per-film outputs from the model itself
+    hook = model.register_forward_hook(lambda module, args, output: seen.append(output))
     loss, metrics = evaluate(model, dataset, scaler, tiny_tokenizer, CFG, torch.device("cpu"))  # leaves train mode
+    hook.remove()
     predictor = load(hub, "t")
     predictor.model.train()  # LoRA dropout would change the output if predicting did not switch to eval
     out = predictor.predict_frame(df, batch_size=CFG.batch_size)
     assert out.shape == (10, 2, 3)
     scaled = (torch.tensor(out) - torch.tensor(scaler.mean)[:, None]) / torch.tensor(scaler.std)[:, None]
+    # every film and target, also the unknown targets that the loss and metrics below never look at
+    np.testing.assert_allclose(scaled.numpy(), torch.cat(seen).numpy(), atol=1e-5)
     assert pinball_loss(scaled.float(), dataset.target, dataset.mask, dataset.weight).item() / 2 == pytest.approx(loss, abs=1e-5)
     rev, sco = df["revenue_log"].notna().to_numpy(), df["score"].notna().to_numpy()
     mine = {
@@ -140,16 +145,29 @@ def test_order_and_batch_invariant(save, load):
 
 
 def test_config_comes_from_checkpoint(save, base, tiny_tokenizer, tmp_path, monkeypatch):
-    cfg = replace(CFG, run_name="final", hub_repo=TrainConfig.__dataclass_fields__["hub_repo"].default)
+    # drop_groups and anonymize differ from CFG, so settings fixed in the code would not match this run either
+    cfg = replace(
+        CFG, run_name="final", hub_repo=TrainConfig.__dataclass_fields__["hub_repo"].default,
+        drop_groups=("synopsis",), anonymize=False,
+    )
     hub, _ = save(cfg)
     local = tmp_path / "configs" / "train" / "final.yaml"
     local.parent.mkdir(parents=True)
-    local.write_text(yaml.safe_dump({**asdict(cfg), "drop_groups": [], "lora_r": 8, "anonymize": False}), encoding="utf-8")
+    local.write_text(yaml.safe_dump({**asdict(cfg), "drop_groups": ["budget"], "lora_r": 8, "anonymize": True}), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     # run "final", kind "best" and the hub repo all by default
     predictor = Predictor.from_hub(api=hub, device="cpu", lm=base, tokenizer=tiny_tokenizer)
     assert predictor.cfg == cfg
     assert "runs/final/best/train_config.yaml" in hub.downloads
+    # and the films are rendered with those settings
+    film = _film()
+    right, named_wrong, drop_wrong = predictor.predict_texts([
+        render(film, frozenset({"synopsis"}), anonymize=False),
+        render(film, frozenset({"synopsis"}), anonymize=True),
+        render(film, frozenset({"budget"}), anonymize=False),
+    ])
+    assert not np.allclose(right, named_wrong, atol=1e-4) and not np.allclose(right, drop_wrong, atol=1e-4)
+    np.testing.assert_allclose(predictor.predict([film])[0], right, atol=1e-5)
 
 
 def test_uncalibrated_when_no_calibration_file(save, load):
