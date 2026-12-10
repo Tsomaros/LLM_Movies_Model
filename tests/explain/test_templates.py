@@ -58,14 +58,19 @@ def mentions(paragraph: str) -> dict[tuple[str, str], list[tuple[str, str]]]:
     """(target, direction) -> [(group, the text in brackets after its phrase)] for every phrase in the paragraph."""
     found = {}
     for sentence in sentences(paragraph):
-        hits = sorted(
-            (sentence.index(p), group, p) for group, phrases in GROUP_PHRASES.items() for p in phrases if p in sentence
+        hits = sorted(  # every occurrence, so a repeated phrase is seen
+            (m.start(), group, p)
+            for group, phrases in GROUP_PHRASES.items()
+            for p in phrases
+            for m in re.finditer(re.escape(p), sentence)
         )
         if not hits:
             continue
         targets = [t for t in TARGETS if words_in(sentence, TARGET_WORDS[t])]
         directions = [d for d, w in (("raise", RAISE_WORDS), ("lower", LOWER_WORDS)) if words_in(sentence, w)]
         assert len(targets) == 1 and len(directions) == 1, sentence
+        assert len([w for w in re.findall(r"[a-z]+", sentence.lower()) if w in (*RAISE_WORDS, *LOWER_WORDS)]) == 1, sentence
+        assert sentence.count("(") == len(hits), sentence  # no number without a phrase
         key = (targets[0], directions[0])
         assert key not in found, paragraph
         found[key] = []
@@ -87,7 +92,7 @@ def expected(effects):
 
 
 def check_length_and_periods(paragraph: str):
-    assert 80 <= word_count(paragraph) <= 120, (word_count(paragraph), paragraph)
+    assert 80 <= len(paragraph.split()) <= 120, (len(paragraph.split()), paragraph)  # not the module's own word_count
     assert paragraph.endswith(".")
     assert not re.search(r"(?<!\d)\.(?! |$)|\.(?!\d| |$)", paragraph), paragraph
     for sentence in sentences(paragraph):
@@ -96,6 +101,9 @@ def check_length_and_periods(paragraph: str):
 
 def test_word_count_counts_whitespace_tokens():
     assert word_count("Revenue  is raised\nby $1.2B (×1.8).") == 6
+    # one kind of gap at a time: in the line above a double space and a newline cancel out for split(" ")
+    assert word_count("is  raised") == 2
+    assert word_count("raised\nby") == 2
 
 
 def test_word_count_80_to_120():
@@ -122,24 +130,39 @@ def test_mentions_every_top_effect_with_number():
         paragraph = template_paragraph(pred, effects, seed)
         found, want = mentions(paragraph), expected(effects)
         assert set(found) == set(want), paragraph
+        assert (NO_EFFECTS in paragraph) == (not want), paragraph
         for key, listed in want.items():
             # a prefix of the top list (shortening drops from the end), so the first effect is always there
             assert found[key] and found[key] == listed[: len(found[key])], paragraph
 
 
-def test_effects_are_dropped_only_to_fit_thirds_first():
-    shortened = 0
-    for seed, (pred, effects) in enumerate(SETS):
+@pytest.mark.parametrize("pick", [0, -1])  # the first and the last phrasing of every group
+def test_effects_are_dropped_only_to_fit_thirds_first(monkeypatch, pick):
+    # one phrasing per group, so the length of a dropped item is known
+    pinned = {g: [p[pick]] for g, p in GROUP_PHRASES.items()}
+    monkeypatch.setattr(templates, "GROUP_PHRASES", pinned)
+    shortened, seconds = 0, 0
+    for seed in range(2000):
+        pred, effects = SETS[seed % len(SETS)]
         paragraph = template_paragraph(pred, effects, seed)
         found, want = mentions(paragraph), expected(effects)
         short = [k for k in want if len(found[k]) < len(want[k])]
         if not short:
             continue
         shortened += 1
-        assert word_count(paragraph) > 120 - 10, paragraph  # one more item (at most 10 words) would not fit
-        if any(len(found[k]) == 1 for k in short):
+        assert len(paragraph.split()) > 120 - 10, paragraph  # one more item (at most 10 words) would not fit
+        assert not [c for c in CAVEATS if c in paragraph], paragraph
+        last = [k for k in short if len(found[k]) == 1]  # the lists the last drop can have come from
+        if last:
+            seconds += 1
             assert all(len(found[k]) <= 2 for k in want), paragraph
-    assert shortened  # the case does occur
+        # putting the last dropped item back must break the limit; "a" -> "a and b" also adds the word "and"
+        restored = []
+        for k in last or short:
+            group, number = want[k][len(found[k])]
+            restored.append(len(f"{pinned[group][0]} ({number})".split()) + (len(found[k]) == 1))
+        assert len(paragraph.split()) + max(restored) > 120, paragraph
+    assert shortened and seconds  # both kinds of drop occur
 
 
 def test_mentions_nothing_else():
@@ -150,6 +173,11 @@ def test_mentions_nothing_else():
         paragraph = template_paragraph(pred, effects, seed)
         listed = {(*key, group) for key, items in expected(effects).items() for group, _ in items}
         assert {(*key, group) for key, items in mentions(paragraph).items() for group, _ in items} <= listed
+        # the opening, effect sentences, fixed sentences, then a closing: no other sentence
+        parts = sentences(paragraph)
+        assert parts[-1] in CLOSINGS, paragraph
+        for part in parts[1:-1]:
+            assert part in (NO_EFFECTS, *CAVEATS) or mentions(part), (part, paragraph)
         rest = paragraph
         for phrases in GROUP_PHRASES.values():
             for phrase in phrases:
@@ -208,10 +236,37 @@ def test_seed_deterministic():
     random.seed(12345)
     assert template_paragraph(pred, effects, 3) == first
     random.setstate(state)
+    # nor does numpy's global generator play a part
+    np_state = np.random.get_state()
+    np.random.seed(999)
+    before = np.random.get_state()[1].copy(), np.random.get_state()[2]
+    assert template_paragraph(pred, effects, 3) == first
+    assert np.array_equal(np.random.get_state()[1], before[0]) and np.random.get_state()[2] == before[1]
+    np.random.set_state(np_state)
     paragraphs = [template_paragraph(pred, effects, seed) for seed in range(20)]
     assert len(set(paragraphs)) >= 18
     assert len({sentences(p)[0] for p in paragraphs}) >= 3
     assert len({sentences(p)[-1] for p in paragraphs}) >= 3
+
+
+def test_seed_picks_phrasings_and_verbs():
+    effects = [Effect("director", 2.0, 0.5), Effect("cast", 0.5, -0.5)]
+    text = " ".join(template_paragraph(SETS[0][0], effects, seed) for seed in range(100))
+    for wording in (*GROUP_PHRASES["director"], *GROUP_PHRASES["cast"], *RAISE_WORDS, *LOWER_WORDS):
+        assert wording in text, wording
+
+
+def test_a_lone_lowering_sentence_does_not_refer_back():
+    effects = [Effect("director", 0.5, -0.5)]
+    for seed in range(100):
+        for sentence in sentences(template_paragraph(SETS[0][0], effects, seed)):
+            assert not sentence.startswith(("On the other hand", "Meanwhile")), sentence
+
+
+def test_closings_say_why_the_ranges_are_wide():
+    for text in CLOSINGS:
+        assert re.search(r"ranges (are|stay) (wide|broad)", text), text
+        assert re.search(r"hard to (predict|call) before", text), text
 
 
 def test_opening_states_the_prediction():
@@ -220,6 +275,9 @@ def test_opening_states_the_prediction():
         opening = sentences(template_paragraph(pred, [], seed))[0]
         for text in (money(480e6), money(210e6), money(1.1e9), "6.8", "5.9", "7.5", "80%"):
             assert text in opening
+        # each number in its place: expected, then low and high, for revenue and then the score (to one decimal)
+        assert re.findall(r"\$[\d.]+[KMB]?|\d+\.\d+", opening) == ["$480M", "$210M", "$1.1B", "6.8", "5.9", "7.5"]
+        assert "$210M to $1.1B" in opening and "5.9 to 7.5" in opening and "6.8 out of 10" in opening
         assert words_in(opening, TARGET_WORDS["revenue"]) and words_in(opening, TARGET_WORDS["score"])
 
 
