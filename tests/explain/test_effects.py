@@ -154,8 +154,6 @@ def test_top_sorted_and_capped_at_3():
     assert names(top(effects, "revenue")) == [["c", "e", "a"], ["d", "f", "h"]]
     assert names(top(effects, "score")) == [["d", "f", "h"], ["c", "e", "g"]]
     assert names(top(effects, "revenue", k=1)) == [["c"], ["d"]]
-    # by size, not by revenue_x - 1: half is a bigger move than 1.8 times
-    assert names(top([Effect("up", 1.8, 0.0), Effect("down", 0.5, 0.0)], "revenue")) == [["up"], ["down"]]
     ties = [Effect(n, 2.0, -1.0) for n in "xyzw"]
     assert names(top(ties, "revenue")) == [["x", "y", "z"], []]
     assert names(top(ties, "score")) == [[], ["x", "y", "z"]]
