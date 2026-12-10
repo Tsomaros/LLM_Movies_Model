@@ -1,6 +1,11 @@
 # Progress
 
 ## Now
+- 2026-12-10: **Phase 3 Task 4 done: measured effects** (`llm_movies/explain/effects.py`). Full suite 1352 passed, ruff
+  clean; code-reviewer and test-auditor done, no Critical or Important findings. Not yet run with the real `final` model.
+  - **Open, decide before Task 7:** a film with no director (or no cast) is compared with a typical one, so it can get a
+    reported "director" or "cast" effect and, in Task 7, writer training sentences about it. Accept, or report 1x / 0.
+  - Next: Task 5 (template paragraphs).
 - 2026-12-10: **Phase 3 Task 3 done: effect groups and neutral values** (`llm_movies/explain/neutral.py`). Full suite
   1341 passed, ruff clean; code-reviewer and test-auditor done. Not yet run on the real train films.
   - Neutral means: director and cast become nameless median people (cast at least 5); writers, producers, composer,

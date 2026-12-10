@@ -104,8 +104,8 @@ tests/inference/, tests/calibrate/, tests/explain/, tests/eval/test_explain_eval
 - `measure_effects(predictor: Predictor, r: ResolvedFilm, nv: NeutralValues) -> tuple[np.ndarray, list[Effect]]`: one `predict_texts` call on `[render(actual)] + [render(neutralize(r, g)) for g in active_groups(cfg)]` (rendered with the run's drop_groups); returns the actual **calibrated** prediction `(2, 3)` and one Effect per active group (from uncalibrated medians; calibration never moves the median).
 - `measure_many(predictor, films, nv, batch_films: int = 4) -> list[tuple[ndarray, list[Effect]]]` (packs several films' variants into one batch).
 - `top(effects, target: Literal["revenue","score"], k: int = 3) -> tuple[list[Effect], list[Effect]]` (raising, lowering; sorted by size; negligible effects removed).
-- [ ] **Step 1: Failing tests** (fake predictor whose output depends on known substrings): `test_sign_convention` (a strong director raises revenue → `revenue_x > 1`), `test_one_batch_of_1_plus_groups`, `test_absent_group_has_no_effect`, `test_negligible_filtered`, `test_top_sorted_and_capped_at_3`, `test_measure_many_equals_single`.
-- [ ] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(explain): measured effects`.
+- [x] **Step 1: Failing tests** (fake predictor whose output depends on known substrings): `test_sign_convention` (a strong director raises revenue → `revenue_x > 1`), `test_one_batch_of_1_plus_groups`, `test_absent_group_has_no_effect`, `test_negligible_filtered`, `test_top_sorted_and_capped_at_3`, `test_measure_many_equals_single`.
+- [x] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(explain): measured effects`.
 
 ### Task 5: Template paragraphs
 
