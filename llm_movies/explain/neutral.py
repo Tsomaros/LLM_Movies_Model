@@ -5,7 +5,8 @@
     neutralize(resolved, group, values) -> a copy of the film with that group's fields made typical or absent
 
 People become nameless records holding the role's median, optional groups become absent, required groups take the most
-common value or the median. release_year and release_month belong to no group and never change.
+common value or the median. A source or a country list the film does not have stays absent. release_year and
+release_month belong to no group and never change.
 """
 
 from __future__ import annotations
@@ -159,9 +160,13 @@ def neutralize(r: ResolvedFilm, group: str, nv: NeutralValues) -> ResolvedFilm:
         "budget": {"budget": None},
         "release_timing": {"release_day": None, "release_type": nv.release_type, "competition": nv.competition},
         "genres_themes": {"genres": _one(nv.genre), "themes": _one(nv.theme)},
-        "source_franchise": {"source_material": "original", "franchise": None, "installment": None},
+        "source_franchise": {
+            "source_material": None if r.source_material is None else "original",
+            "franchise": None,
+            "installment": None,
+        },
         "rating_runtime": {"certification": nv.certification, "runtime": nv.runtime},
-        "language_countries": {"language": nv.language, "countries": _one(nv.country)},
+        "language_countries": {"language": nv.language, "countries": _one(nv.country) if r.countries else []},
         "text": {"synopsis": None, "tagline": None},
         "source_strength": {"source_strength": None},
     }

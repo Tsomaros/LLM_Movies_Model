@@ -172,8 +172,21 @@ def test_neutralize_does_not_share_records(golden_film, nv):
 def test_neutralize_missing_people(nv):
     r = film(director=None, cast=[person("X"), person("Y"), person("Z")])
     assert neutralize(r, "director", nv).director == nv.director
+    line = "Director: Unnamed [3 films · $30 · 6.0 · 2 wins, 3 noms] · age 50"
+    assert line in render(neutralize(r, "director", nv)).splitlines()
     assert neutralize(r, "cast", nv).cast == [nv.actor] * 5
     assert neutralize(film(cast=[person("X")] * 8), "cast", nv).cast == [nv.actor] * 8
+
+
+def test_absent_source_stays_absent(nv):
+    r = film(source_material=None, franchise=None, installment=None)
+    assert neutralize(r, "source_franchise", nv) == r
+
+
+def test_absent_countries_stay_absent(nv):
+    out = neutralize(film(language="de", countries=[]), "language_countries", nv)
+    assert (out.language, out.countries) == ("en", [])
+    assert neutralize(film(countries=["DE", "US"]), "language_countries", nv).countries == ["FR"]
 
 
 def test_unknown_group_raises(nv):
