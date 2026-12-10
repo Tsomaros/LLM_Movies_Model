@@ -12,6 +12,7 @@ from llm_movies.explain.neutral import GROUPS
 from llm_movies.explain.templates import (
     CAVEATS,
     CLOSINGS,
+    EFFECTS_NOTE,
     GROUP_PHRASES,
     LOWER_WORDS,
     NO_EFFECTS,
@@ -167,7 +168,7 @@ def test_effects_are_dropped_only_to_fit_thirds_first(monkeypatch, pick):
 
 def test_mentions_nothing_else():
     banned = set().union(*PHRASE_STEMS.values())
-    for text in [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS]:
+    for text in [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS, EFFECTS_NOTE]:
         assert not stems(re.sub(r"\{\w+\}", " ", text)) & banned, text
     for seed, (pred, effects) in enumerate(SETS):
         paragraph = template_paragraph(pred, effects, seed)
@@ -177,7 +178,7 @@ def test_mentions_nothing_else():
         parts = sentences(paragraph)
         assert parts[-1] in CLOSINGS, paragraph
         for part in parts[1:-1]:
-            assert part in (NO_EFFECTS, *CAVEATS) or mentions(part), (part, paragraph)
+            assert part in (NO_EFFECTS, EFFECTS_NOTE, *CAVEATS) or mentions(part), (part, paragraph)
         rest = paragraph
         for phrases in GROUP_PHRASES.values():
             for phrase in phrases:
@@ -188,7 +189,7 @@ def test_mentions_nothing_else():
 def test_no_phrase_word_hides_inside_a_fixed_sentence():
     banned = {w for ps in GROUP_PHRASES.values() for p in ps for w in re.findall(r"[a-z]+", p.lower())} - {"the", "and", "of", "s"}
     starts = [start for options in templates._STARTS.values() for start in options]
-    for text in [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS, *starts, *RAISE_WORDS, *LOWER_WORDS]:
+    for text in [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS, EFFECTS_NOTE, *starts, *RAISE_WORDS, *LOWER_WORDS]:
         plain = re.sub(r"\{\w+\}", " ", text).lower()
         assert not [word for word in banned if word in plain], text
 
@@ -208,9 +209,9 @@ def test_random_sets_cover_the_edge_cases():
 
 
 def test_fixed_sentences_carry_no_target_with_a_direction():
-    for text in [*CLOSINGS, *CAVEATS, NO_EFFECTS, *OPENINGS]:
+    for text in [*CLOSINGS, *CAVEATS, NO_EFFECTS, EFFECTS_NOTE, *OPENINGS]:
         assert not words_in(text, (*RAISE_WORDS, *LOWER_WORDS)), text
-    for text in [*CLOSINGS, *CAVEATS, NO_EFFECTS]:
+    for text in [*CLOSINGS, *CAVEATS, NO_EFFECTS, EFFECTS_NOTE]:
         assert not words_in(text, [w for words in TARGET_WORDS.values() for w in words]), text
     assert len(set(CAVEATS)) == len(CAVEATS)
     assert not set(RAISE_WORDS) & set(LOWER_WORDS)
@@ -226,6 +227,43 @@ def test_group_phrases_cannot_be_confused():
             if other != group:
                 assert not PHRASE_STEMS[group] & PHRASE_STEMS[other], (group, other)
                 assert not any(a in b for a in phrases for b in theirs), (group, other)
+
+
+def test_no_group_word_begins_another_groups_word():
+    words = {g: set(re.findall(r"[a-z]+", " ".join(ps).lower())) - {"the", "and", "of", "s"} for g, ps in GROUP_PHRASES.items()}
+    for group, mine in words.items():
+        for other, theirs in words.items():
+            if other != group:
+                assert not [(a, b) for a in mine for b in theirs if b.startswith(a)], (group, other)
+
+
+def test_effects_note_follows_the_effect_sentences_and_only_them():
+    assert EFFECTS_NOTE == "Each effect stands on its own, so they do not add up."
+    for seed, (pred, effects) in enumerate(SETS):
+        paragraph = template_paragraph(pred, effects, seed)
+        parts = sentences(paragraph)
+        effect_at = [i for i, part in enumerate(parts) if mentions(part)]
+        assert parts.count(EFFECTS_NOTE) == bool(effect_at), paragraph
+        if effect_at:
+            assert parts.index(EFFECTS_NOTE) == effect_at[-1] + 1, paragraph
+
+
+def test_longest_wording_with_one_effect_per_list_fits(monkeypatch):
+    def longest(options):
+        return [max(options, key=lambda text: len(text.split()))]
+
+    phrases = {g: longest(p) for g, p in GROUP_PHRASES.items()}
+    monkeypatch.setattr(templates, "GROUP_PHRASES", phrases)
+    monkeypatch.setattr(templates, "OPENINGS", longest(OPENINGS))
+    monkeypatch.setattr(templates, "CLOSINGS", longest(CLOSINGS))
+    monkeypatch.setattr(templates, "_STARTS", {key: longest(starts) for key, starts in templates._STARTS.items()})
+    # four different groups with the longest phrases, one per list
+    a, b, c, d = sorted(GROUPS, key=lambda g: len(phrases[g][0].split()), reverse=True)[:4]
+    effects = [Effect(a, 2.0, 0.0), Effect(b, 0.5, 0.0), Effect(c, 1.0, 0.5), Effect(d, 1.0, -0.5)]
+    for seed in range(20):
+        paragraph = template_paragraph(SETS[0][0], effects, seed)
+        check_length_and_periods(paragraph)
+        assert len(mentions(paragraph)) == 4 and EFFECTS_NOTE in paragraph
 
 
 def test_seed_deterministic():
@@ -260,7 +298,7 @@ def test_a_lone_lowering_sentence_does_not_refer_back():
     effects = [Effect("director", 0.5, -0.5)]
     for seed in range(100):
         for sentence in sentences(template_paragraph(SETS[0][0], effects, seed)):
-            assert not sentence.startswith(("On the other hand", "Meanwhile")), sentence
+            assert not sentence.startswith(("On the other hand", "Meanwhile", "But")), sentence
 
 
 def test_closings_say_why_the_ranges_are_wide():
@@ -294,7 +332,7 @@ def test_no_effects_still_valid_paragraph():
 
 def test_no_model_jargon():
     texts = [template_paragraph(pred, effects, seed) for seed, (pred, effects) in enumerate(SETS)]
-    texts += [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS, *(p for phrases in GROUP_PHRASES.values() for p in phrases)]
+    texts += [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS, EFFECTS_NOTE, *(p for phrases in GROUP_PHRASES.values() for p in phrases)]
     for text in texts:
         assert not [word for word in JARGON if word in text.lower()], text
 

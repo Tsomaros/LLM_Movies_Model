@@ -5,7 +5,8 @@
 
 `pred` is the film's calibrated (2, 3): natural-log revenue and score, columns p10, p50, p90. Order of sentences: the
 expected values with their 80% ranges; what raises and what lowers revenue, then the same for the score (a list with no
-effect has no sentence; with no effect at all, NO_EFFECTS stands in); padding caveats; the closing sentence.
+effect has no sentence), followed by EFFECTS_NOTE, or NO_EFFECTS alone when there is no effect at all; padding caveats; the
+closing sentence.
 
 For the faithfulness checker: a sentence that names a group has exactly one word of RAISE_WORDS or LOWER_WORDS and the
 words of exactly one target in TARGET_WORDS, and each GROUP_PHRASES phrase in it is followed by " (number)". The fixed
@@ -27,17 +28,17 @@ MIN_WORDS, MAX_WORDS = 80, 120
 
 # no word is shared between two groups, with a direction or target word, or with a fixed sentence
 GROUP_PHRASES: dict[str, list[str]] = {
-    "director": ["the director's track record", "the director's earlier films"],
+    "director": ["the director's track record", "the choice of director"],
     "cast": ["the lead actors", "the main cast"],
     "writers": ["the screenwriters", "the writing team"],
-    "production": ["the producers and composer", "the production companies"],
+    "production": ["the production backing", "the production lineup"],
     "distributor": ["the distributor", "the distribution partner"],
-    "budget": ["the budget", "the planned spending"],
-    "release_timing": ["the release timing", "the release date and nearby competition"],
+    "budget": ["the budget", "the spending level"],
+    "release_timing": ["the release plan and timing", "the release strategy and timing"],
     "genres_themes": ["the genres and themes", "the mix of genre and theme"],
-    "source_franchise": ["the franchise and source material", "the series and adaptation background"],
+    "source_franchise": ["the franchise and source material", "the series and source background"],
     "rating_runtime": ["the age rating and length", "the certificate and runtime"],
-    "language_countries": ["the language and countries of origin", "the language and home countries"],
+    "language_countries": ["the language and countries of origin", "the countries and language"],
     "text": ["the synopsis and tagline", "the plot summary and tagline"],
     "source_strength": ["the fame of the underlying property", "the reputation of the underlying property"],
 }
@@ -55,11 +56,12 @@ OPENINGS = (
 )
 # the first sentence of each list stands alone; the others refer back to the raising sentence of the same target
 _STARTS = {
-    ("revenue", "raise"): ("Revenue is", "Expected revenue is", "On the plus side, revenue is"),
-    ("revenue", "lower"): ("Revenue is", "On the other hand, revenue is", "Meanwhile, revenue is"),
-    ("score", "raise"): ("The audience score is", "The expected score is", "On the plus side, the score is"),
-    ("score", "lower"): ("The audience score is", "On the other hand, the score is", "Meanwhile, the score is"),
+    ("revenue", "raise"): ("Revenue is", "Expected revenue is", "Here, revenue is"),
+    ("revenue", "lower"): ("Revenue is", "But revenue is", "Meanwhile, revenue is"),
+    ("score", "raise"): ("The score is", "The audience score is", "The expected score is"),
+    ("score", "lower"): ("The score is", "But the score is", "Meanwhile, the score is"),
 }
+EFFECTS_NOTE = "Each effect stands on its own, so they do not add up."  # each is measured with the others unchanged
 NO_EFFECTS = "No single input stands out as shifting either estimate by much."
 CLOSINGS = (
     "Both ranges are wide because box office is hard to predict before a movie opens.",
@@ -130,7 +132,7 @@ def template_paragraph(pred: np.ndarray, effects: list[Effect], seed: int = 0) -
     caveats = rng.sample(CAVEATS, len(CAVEATS))
 
     def text(padding: list[str]) -> str:
-        middle = [f"{beginning} {_join(items)}." for beginning, items in lists] or [NO_EFFECTS]
+        middle = [*(f"{beginning} {_join(items)}." for beginning, items in lists), EFFECTS_NOTE] if lists else [NO_EFFECTS]
         return " ".join([opening, *middle, *padding, closing])
 
     # too long: drop third effects one at a time, then second ones, from the last sentence back
