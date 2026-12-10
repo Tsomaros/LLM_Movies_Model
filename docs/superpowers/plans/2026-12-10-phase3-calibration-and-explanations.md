@@ -115,8 +115,8 @@ tests/inference/, tests/calibrate/, tests/explain/, tests/eval/test_explain_eval
 - `GROUP_PHRASES: dict[str, list[str]]` (2–3 plain phrasings per group, e.g. `director`: "the director's track record", "the director's earlier films").
 - `format_x(x) -> str` ("×1.8", "×0.6"), `format_points(d) -> str` ("+0.3 points", "−0.2 points").
 - `template_paragraph(pred: ndarray[2,3], effects: list[Effect], seed: int = 0) -> str`: an opening sentence with the expected revenue and score and their 80% ranges (money via `render.money`, score to one decimal); a sentence for what raises and one for what lowers each target (top 3, each with its number); a closing sentence that the ranges are wide because box office is hard to predict before release; phrasing and verbs picked by `seed`; 80–120 words (shorten by dropping the third effect, pad with the fixed caveat sentence).
-- [ ] **Step 1: Failing tests:** `test_word_count_80_to_120` (500 random effect sets), `test_mentions_every_top_effect_with_number`, `test_mentions_nothing_else`, `test_seed_deterministic`, `test_no_effects_still_valid_paragraph`, `test_no_model_jargon` (no "quantile", "pinball", "p10", "LoRA").
-- [ ] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(explain): template paragraphs`.
+- [x] **Step 1: Failing tests:** `test_word_count_80_to_120` (500 random effect sets), `test_mentions_every_top_effect_with_number`, `test_mentions_nothing_else`, `test_seed_deterministic`, `test_no_effects_still_valid_paragraph`, `test_no_model_jargon` (no "quantile", "pinball", "p10", "LoRA").
+- [x] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(explain): template paragraphs`.
 
 ### Task 6: Faithfulness check
 

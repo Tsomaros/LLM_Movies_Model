@@ -1,6 +1,11 @@
 # Progress
 
 ## Now
+- 2026-12-10: **Phase 3 Task 5 done: template paragraphs** (`llm_movies/explain/templates.py`). Full suite 1382 passed, ruff
+  clean; code-reviewer and test-auditor done. Review fixes: every paragraph with effects now says they do not add up, and
+  the group phrases claim only what is measured.
+  - Open: films under about $10M print money without decimals ($1.49M reads "$1M", from `render.money`).
+  - Next: Task 6 (faithfulness check); it should import the verb lists, target words and `word_count` from `templates.py`.
 - 2026-12-10: **Phase 3 Task 4 done: measured effects** (`llm_movies/explain/effects.py`). Full suite 1352 passed, ruff
   clean; code-reviewer and test-auditor done, no Critical or Important findings. Not yet run with the real `final` model.
   - **Open, decide before Task 7:** a film with no director (or no cast) is compared with a typical one, so it can get a
