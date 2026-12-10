@@ -1,0 +1,256 @@
+import math
+import random
+import re
+
+import numpy as np
+import pytest
+from random_sets import random_sets
+
+from llm_movies.explain import templates
+from llm_movies.explain.effects import Effect, top
+from llm_movies.explain.neutral import GROUPS
+from llm_movies.explain.templates import (
+    CAVEATS,
+    CLOSINGS,
+    GROUP_PHRASES,
+    LOWER_WORDS,
+    NO_EFFECTS,
+    OPENINGS,
+    RAISE_WORDS,
+    TARGET_WORDS,
+    format_points,
+    format_x,
+    template_paragraph,
+    word_count,
+)
+from llm_movies.prompt.render import money
+
+SETS = random_sets()
+TARGETS = ("revenue", "score")
+JARGON = ("quantile", "pinball", "p10", "p50", "p90", "lora", "median", "percentile", "calibrat", "neutral", "adapter")
+
+
+def sentences(paragraph: str) -> list[str]:
+    return re.split(r"(?<=\.) ", paragraph)
+
+
+def stems(text: str) -> set[str]:
+    """Content words, roughly stemmed, so that "opens"/"opening" or "company"/"companies" style variants still meet."""
+    out = set()
+    for word in re.findall(r"[a-z]+(?:'s)?", text.lower()):
+        word = word.removesuffix("'s")
+        for suffix in ("ing", "ed", "es", "s"):
+            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+                word = word[: -len(suffix)]
+                break
+        out.add(word.removesuffix("e"))
+    return out - {"th", "and", "of", "or"}
+
+
+PHRASE_STEMS = {group: set().union(*map(stems, phrases)) for group, phrases in GROUP_PHRASES.items()}
+
+
+def words_in(sentence: str, words) -> bool:
+    return any(re.search(rf"\b{w}\b", sentence.lower()) for w in words)
+
+
+def mentions(paragraph: str) -> dict[tuple[str, str], list[tuple[str, str]]]:
+    """(target, direction) -> [(group, the text in brackets after its phrase)] for every phrase in the paragraph."""
+    found = {}
+    for sentence in sentences(paragraph):
+        hits = sorted(
+            (sentence.index(p), group, p) for group, phrases in GROUP_PHRASES.items() for p in phrases if p in sentence
+        )
+        if not hits:
+            continue
+        targets = [t for t in TARGETS if words_in(sentence, TARGET_WORDS[t])]
+        directions = [d for d, w in (("raise", RAISE_WORDS), ("lower", LOWER_WORDS)) if words_in(sentence, w)]
+        assert len(targets) == 1 and len(directions) == 1, sentence
+        key = (targets[0], directions[0])
+        assert key not in found, paragraph
+        found[key] = []
+        for start, group, phrase in hits:
+            number = re.match(r" \(([^)]*)\)", sentence[start + len(phrase) :])
+            assert number, sentence
+            found[key].append((group, number[1]))
+    return found
+
+
+def expected(effects):
+    out = {}
+    for target in TARGETS:
+        number = (lambda e: format_x(e.revenue_x)) if target == "revenue" else (lambda e: format_points(e.score_delta))
+        for direction, listed in zip(("raise", "lower"), top(effects, target), strict=True):
+            if listed:
+                out[target, direction] = [(e.group, number(e)) for e in listed]
+    return out
+
+
+def check_length_and_periods(paragraph: str):
+    assert 80 <= word_count(paragraph) <= 120, (word_count(paragraph), paragraph)
+    assert paragraph.endswith(".")
+    assert not re.search(r"(?<!\d)\.(?! |$)|\.(?!\d| |$)", paragraph), paragraph
+    for sentence in sentences(paragraph):
+        assert sentence[0].isupper(), paragraph
+
+
+def test_word_count_counts_whitespace_tokens():
+    assert word_count("Revenue  is raised\nby $1.2B (×1.8).") == 6
+
+
+def test_word_count_80_to_120():
+    for seed, (pred, effects) in enumerate(SETS):
+        check_length_and_periods(template_paragraph(pred, effects, seed))
+
+
+def test_longest_phrases_still_fit(monkeypatch):
+    longest = {g: [max(p, key=word_count)] for g, p in GROUP_PHRASES.items()}
+    monkeypatch.setattr(templates, "GROUP_PHRASES", longest)
+    by_length = sorted(GROUPS, key=lambda g: word_count(longest[g][0]), reverse=True)
+    # both targets get three raising and three lowering effects among the longest phrases
+    effects = [Effect(g, 2.0 if i % 2 else 0.5, 0.5 if i % 2 else -0.5) for i, g in enumerate(by_length[:6])]
+    pred = SETS[0][0]
+    for seed in range(50):
+        paragraph = template_paragraph(pred, effects, seed)
+        check_length_and_periods(paragraph)
+        for key, listed in expected(effects).items():
+            assert longest[listed[0][0]][0] in paragraph, key
+
+
+def test_mentions_every_top_effect_with_number():
+    for seed, (pred, effects) in enumerate(SETS):
+        paragraph = template_paragraph(pred, effects, seed)
+        found, want = mentions(paragraph), expected(effects)
+        assert set(found) == set(want), paragraph
+        for key, listed in want.items():
+            # a prefix of the top list (shortening drops from the end), so the first effect is always there
+            assert found[key] and found[key] == listed[: len(found[key])], paragraph
+
+
+def test_effects_are_dropped_only_to_fit_thirds_first():
+    shortened = 0
+    for seed, (pred, effects) in enumerate(SETS):
+        paragraph = template_paragraph(pred, effects, seed)
+        found, want = mentions(paragraph), expected(effects)
+        short = [k for k in want if len(found[k]) < len(want[k])]
+        if not short:
+            continue
+        shortened += 1
+        assert word_count(paragraph) > 120 - 10, paragraph  # one more item (at most 10 words) would not fit
+        if any(len(found[k]) == 1 for k in short):
+            assert all(len(found[k]) <= 2 for k in want), paragraph
+    assert shortened  # the case does occur
+
+
+def test_mentions_nothing_else():
+    banned = set().union(*PHRASE_STEMS.values())
+    for text in [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS]:
+        assert not stems(re.sub(r"\{\w+\}", " ", text)) & banned, text
+    for seed, (pred, effects) in enumerate(SETS):
+        paragraph = template_paragraph(pred, effects, seed)
+        listed = {(*key, group) for key, items in expected(effects).items() for group, _ in items}
+        assert {(*key, group) for key, items in mentions(paragraph).items() for group, _ in items} <= listed
+        rest = paragraph
+        for phrases in GROUP_PHRASES.values():
+            for phrase in phrases:
+                rest = rest.replace(phrase, " ")
+        assert not stems(rest) & banned, (stems(rest) & banned, paragraph)
+
+
+def test_fixed_sentences_carry_no_target_with_a_direction():
+    for text in [*CLOSINGS, *CAVEATS, NO_EFFECTS, *OPENINGS]:
+        assert not words_in(text, (*RAISE_WORDS, *LOWER_WORDS)), text
+    for text in [*CLOSINGS, *CAVEATS, NO_EFFECTS]:
+        assert not words_in(text, [w for words in TARGET_WORDS.values() for w in words]), text
+    assert len(set(CAVEATS)) == len(CAVEATS)
+    assert not set(RAISE_WORDS) & set(LOWER_WORDS)
+
+
+def test_group_phrases_cannot_be_confused():
+    assert set(GROUP_PHRASES) == set(GROUPS)
+    reserved = stems(" ".join([*RAISE_WORDS, *LOWER_WORDS, *(w for words in TARGET_WORDS.values() for w in words)]))
+    for group, phrases in GROUP_PHRASES.items():
+        assert 2 <= len(phrases) <= 3
+        assert not PHRASE_STEMS[group] & reserved, group
+        for other, theirs in GROUP_PHRASES.items():
+            if other != group:
+                assert not PHRASE_STEMS[group] & PHRASE_STEMS[other], (group, other)
+                assert not any(a in b for a in phrases for b in theirs), (group, other)
+
+
+def test_seed_deterministic():
+    pred, effects = SETS[4]
+    state = random.getstate()
+    first = template_paragraph(pred, effects, 3)
+    assert random.getstate() == state
+    random.seed(12345)
+    assert template_paragraph(pred, effects, 3) == first
+    random.setstate(state)
+    paragraphs = [template_paragraph(pred, effects, seed) for seed in range(20)]
+    assert len(set(paragraphs)) >= 18
+    assert len({sentences(p)[0] for p in paragraphs}) >= 3
+    assert len({sentences(p)[-1] for p in paragraphs}) >= 3
+
+
+def test_opening_states_the_prediction():
+    pred = np.array([[math.log(210e6), math.log(480e6), math.log(1.1e9)], [5.94, 6.8, 7.46]])
+    for seed in range(20):
+        opening = sentences(template_paragraph(pred, [], seed))[0]
+        for text in (money(480e6), money(210e6), money(1.1e9), "6.8", "5.9", "7.5", "80%"):
+            assert text in opening
+        assert words_in(opening, TARGET_WORDS["revenue"]) and words_in(opening, TARGET_WORDS["score"])
+
+
+def test_no_effects_still_valid_paragraph():
+    quiet = [Effect("director", 1.0, 0.0), Effect("budget", 1.04, -0.019)]
+    for seed, (pred, _) in enumerate(SETS[:50]):
+        for effects in ([], quiet):
+            paragraph = template_paragraph(pred, effects, seed)
+            check_length_and_periods(paragraph)
+            assert NO_EFFECTS in paragraph
+            assert mentions(paragraph) == {}
+            assert len(set(sentences(paragraph))) == len(sentences(paragraph))
+
+
+def test_no_model_jargon():
+    texts = [template_paragraph(pred, effects, seed) for seed, (pred, effects) in enumerate(SETS)]
+    texts += [*OPENINGS, *CLOSINGS, *CAVEATS, NO_EFFECTS, *(p for phrases in GROUP_PHRASES.values() for p in phrases)]
+    for text in texts:
+        assert not [word for word in JARGON if word in text.lower()], text
+
+
+@pytest.mark.parametrize(
+    ("got", "want"),
+    [
+        (format_x(1.8), "×1.8"),
+        (format_x(0.6), "×0.6"),
+        (format_x(0.951), "×0.95"),
+        (format_x(0.04), "×0.04"),
+        (format_points(0.3), "+0.3 points"),
+        (format_points(-0.2), "−0.2 points"),
+        (format_points(-0.02), "−0.02 points"),
+    ],
+)
+def test_formats(got, want):
+    assert got == want
+
+
+def test_format_x_is_close_and_never_looks_like_no_change():
+    values = [x for x in np.geomspace(1e-4, 1e3, 40001) if abs(math.log(x)) >= 0.05]
+    for x in [*values, math.exp(0.05), math.exp(-0.05)]:
+        text = format_x(x)
+        assert re.fullmatch(r"×\d+\.\d+", text), text
+        printed = float(text[1:])
+        assert abs(printed - x) <= 0.15 * x, (x, text)
+        assert printed not in (0.0, 1.0) and (printed > 1) == (x > 1), (x, text)
+
+
+def test_format_points_is_close_and_never_zero():
+    values = [d for d in np.linspace(-10, 10, 40001) if abs(d) >= 0.02]
+    for d in [*values, 0.02, -0.02]:
+        text = format_points(d)
+        match = re.fullmatch(r"([+−])(\d+\.\d+) points", text)
+        assert match, text
+        printed = float(match[2])
+        assert printed != 0.0 and abs(printed - abs(d)) <= 0.1, (d, text)
+        assert (match[1] == "+") == (d > 0), (d, text)
