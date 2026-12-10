@@ -1,6 +1,11 @@
 # Progress
 
 ## Now
+- 2026-12-10: **Phase 3 Task 3 done: effect groups and neutral values** (`llm_movies/explain/neutral.py`). Full suite
+  1341 passed, ruff clean; code-reviewer and test-auditor done. Not yet run on the real train films.
+  - Neutral means: director and cast become nameless median people (cast at least 5); writers, producers, composer,
+    companies, distributor and budget become "not given". An input the film does not have (source, countries) stays absent.
+  - Next: Task 4 (measuring effects). `neutral.json` is fitted and uploaded in Task 7.
 - 2026-12-10: **Phase 3 Task 2 code done: conformal calibration** (`llm_movies/calibrate/cqr.py`,
   `notebooks/13_calibrate.ipynb`). `Predictor.predict` now applies `runs/<run>/calibration.json` when it exists. Full
   suite 1307 passed, ruff clean; code-reviewer and test-auditor done. Tested with the tiny model only.
