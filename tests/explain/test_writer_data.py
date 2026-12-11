@@ -99,8 +99,9 @@ def test_paragraphs_pass_checker(capsys, monkeypatch):
     assert list(out["seed"]) == list(range(8))
 
 
-@pytest.mark.parametrize("bad, raises", [(1, False), (2, True)])
-def test_failing_paragraphs_are_dropped_up_to_one_percent(bad, raises, monkeypatch, capsys):
+# more than 1% raises: 1 of 100 and 3 of 300 are exactly 1% (allowed, and 3 shows it is a share, not a count), 2 of 100 is 2%
+@pytest.mark.parametrize("n, bad, raises", [(100, 1, False), (100, 2, True), (300, 3, False)])
+def test_failing_paragraphs_are_dropped_up_to_one_percent(n, bad, raises, monkeypatch, capsys):
     seen = []
 
     def check(paragraph, pred, effects):
@@ -108,15 +109,15 @@ def test_failing_paragraphs_are_dropped_up_to_one_percent(bad, raises, monkeypat
         return CheckResult(len(seen) > bad, [] if len(seen) > bad else ["made up problem"])
 
     monkeypatch.setattr(writer_data, "check", check)
-    df = films_frame(n_train=100)
+    df = films_frame(n_train=n)
     if raises:
-        with pytest.raises(ValueError, match="2 of 100"):
+        with pytest.raises(ValueError, match=f"{bad} of {n}"):
             build_writer_dataset(FakePredictor(), df, NV)
     else:
-        out = build_writer_dataset(FakePredictor(), df, NV)
-        assert len(out) == 99 and list(out["seed"]) == list(range(1, 100))
+        out = build_writer_dataset(FakePredictor(), df, NV)  # the first `bad` rows are the dropped ones
+        assert len(out) == n - bad and list(out["seed"]) == list(range(bad, n))
     printed = capsys.readouterr().out
-    assert f"dropped {bad} of 100" in printed and "made up problem" in printed
+    assert f"dropped {bad} of {n}" in printed and "made up problem" in printed
 
 
 def _fake_from_hub(monkeypatch, calibration=CAL):
@@ -127,7 +128,7 @@ def _fake_from_hub(monkeypatch, calibration=CAL):
 
 
 def test_uses_train_rows_only(monkeypatch, tmp_path):
-    _fake_from_hub(monkeypatch)
+    predictor = _fake_from_hub(monkeypatch)
     df = films_frame(n_train=10, n_other=20)
     df.to_parquet(tmp_path / "films.parquet")
     used = []
@@ -137,8 +138,9 @@ def test_uses_train_rows_only(monkeypatch, tmp_path):
         return build_writer_dataset(predictor, frame, nv, *args, **kw)
 
     monkeypatch.setattr(writer_data, "build_writer_dataset", spy)
-    run("t", tmp_path, n=3, out=tmp_path / "out", api=_RepoSpyHub())
-    out = pd.read_parquet(tmp_path / "out" / "writer.parquet")
+    run("t", tmp_path, n=3, out=tmp_path / "out", batch_films=2, api=_RepoSpyHub())
+    assert [size for _, size in predictor.calls] == [2 * 14, 14]  # run hands its batch size on (13 groups per film)
+    out =pd.read_parquet(tmp_path / "out" / "writer.parquet")
     train = df[df["split"] == "train"]
     assert len(out) == 3 and set(out["tmdb_id"]) <= set(train["tmdb_id"])
     saved = (tmp_path / "out" / "neutral.json").read_text(encoding="utf-8")
@@ -150,12 +152,14 @@ def test_uses_train_rows_only(monkeypatch, tmp_path):
     assert set(build_writer_dataset(FakePredictor(), df, NV, n=100)["tmdb_id"]) == set(train["tmdb_id"])
 
 
-def test_run_refuses_a_run_without_calibration(monkeypatch, tmp_path):
+@pytest.mark.parametrize("push", [False, True])
+def test_run_refuses_a_run_without_calibration(push, monkeypatch, tmp_path):
     predictor = _fake_from_hub(monkeypatch, calibration=None)
     films_frame().to_parquet(tmp_path / "films.parquet")
+    hub = _RepoSpyHub()
     with pytest.raises(ValueError, match="calibration"):
-        run("t", tmp_path, out=tmp_path / "out", push=True, api=_RepoSpyHub())
-    assert predictor.calls == [] and not (tmp_path / "out").exists()
+        run("t", tmp_path, out=tmp_path / "out", push=push, api=hub)
+    assert predictor.calls == [] and not (tmp_path / "out").exists() and hub.commits == []
 
 
 def test_run_with_the_tiny_model_writes_and_pushes(tiny_lm, tiny_tokenizer, tmp_path, capsys):
@@ -186,6 +190,7 @@ def test_run_with_the_tiny_model_writes_and_pushes(tiny_lm, tiny_tokenizer, tmp_
     assert "total" in capsys.readouterr().out
 
     call(push=True)
+    assert "locked.parquet" not in hub.downloads  # not on the pushing path either
     assert hub.commits[commits:] == [["writer/writer.parquet"], ["runs/t/neutral.json"]]
     assert hub.targets["writer/writer.parquet"] == ("me/data", "dataset")
     assert hub.targets["runs/t/neutral.json"] == ("me/runs", "model")

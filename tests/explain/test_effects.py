@@ -121,6 +121,13 @@ def test_absent_group_has_no_effect():
         assert (e[group].revenue_x, e[group].score_delta) == (1.0, 0.0), group
     assert e["budget"].revenue_x != 1.0
 
+    # only one of the two is missing: the other group is still measured. The fake reacts to the director's name only, so
+    # for the cast it is the jitter (another place in the batch) that shows a neutral copy was scored.
+    for gone, kept, over in (("director", "cast", {"director": None}), ("cast", "director", {"cast": []})):
+        e = by_group(measure_effects(FakePredictor(jitter=0.01), film(**over), NV)[1])
+        assert (e[gone].revenue_x, e[gone].score_delta) == (1.0, 0.0), gone
+        assert e[kept].revenue_x != 1.0, kept
+
 
 def test_calibration_widens_the_actual_prediction_only():
     cal = Calibration(revenue_width=0.5, score_width=0.25, n_revenue=9, n_score=9, alpha=0.2, run_name="t")

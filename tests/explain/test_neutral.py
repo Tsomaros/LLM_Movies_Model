@@ -173,6 +173,12 @@ def test_neutralize_missing_people(nv):
     nobody = film(director=None, cast=[], director_age=44, lead_age=27, collaborations=2)
     assert neutralize(nobody, "director", nv) == nobody  # no director: no effect, not a typical one
     assert neutralize(nobody, "cast", nv) == nobody
+    # each group looks at its own people only: one of the two missing leaves the other one to be neutralized
+    no_director, no_cast = film(director=None, cast=[person("X")]), film(director=person("D"), cast=[])
+    assert neutralize(no_director, "director", nv) == no_director
+    assert neutralize(no_director, "cast", nv).cast == [nv.actor] * 5
+    assert neutralize(no_cast, "cast", nv) == no_cast
+    assert neutralize(no_cast, "director", nv).director == nv.director
     r = film(director=person("D"), cast=[person("X"), person("Y"), person("Z")])
     line = "Director: Unnamed [3 films · $30 · 6.0 · 2 wins, 3 noms] · age 50"
     assert line in render(neutralize(r, "director", nv)).splitlines()
