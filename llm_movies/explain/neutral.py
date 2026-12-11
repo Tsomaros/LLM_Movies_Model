@@ -5,8 +5,8 @@
     neutralize(resolved, group, values) -> a copy of the film with that group's fields made typical or absent
 
 People become nameless records holding the role's median, optional groups become absent, required groups take the most
-common value or the median. A source or a country list the film does not have stays absent. release_year and
-release_month belong to no group and never change.
+common value or the median. A director, cast, source or country list the film does not have stays absent. release_year
+and release_month belong to no group and never change.
 """
 
 from __future__ import annotations
@@ -147,6 +147,8 @@ def neutralize(r: ResolvedFilm, group: str, nv: NeutralValues) -> ResolvedFilm:
     """A copy of the film with one group made neutral; the film passed in is not changed."""
     if group not in GROUPS:
         raise ValueError(f"unknown effect group {group!r}; expected one of {tuple(GROUPS)}")
+    if (group == "director" and r.director is None) or (group == "cast" and not r.cast):
+        return r  # nothing to take away: no effect is reported
     changes: dict[str, dict[str, Any]] = {
         "director": {"director": dict(nv.director), "director_age": nv.director_age},
         "cast": {

@@ -170,11 +170,14 @@ def test_neutralize_does_not_share_records(golden_film, nv):
 
 
 def test_neutralize_missing_people(nv):
-    r = film(director=None, cast=[person("X"), person("Y"), person("Z")])
-    assert neutralize(r, "director", nv).director == nv.director
+    nobody = film(director=None, cast=[], director_age=44, lead_age=27, collaborations=2)
+    assert neutralize(nobody, "director", nv) == nobody  # no director: no effect, not a typical one
+    assert neutralize(nobody, "cast", nv) == nobody
+    r = film(director=person("D"), cast=[person("X"), person("Y"), person("Z")])
     line = "Director: Unnamed [3 films · $30 · 6.0 · 2 wins, 3 noms] · age 50"
     assert line in render(neutralize(r, "director", nv)).splitlines()
     assert neutralize(r, "cast", nv).cast == [nv.actor] * 5
+    assert neutralize(film(cast=[person("X")]), "cast", nv).cast == [nv.actor] * 5
     assert neutralize(film(cast=[person("X")] * 8), "cast", nv).cast == [nv.actor] * 8
 
 

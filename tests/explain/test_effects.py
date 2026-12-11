@@ -115,6 +115,12 @@ def test_absent_group_has_no_effect():
         assert (e[group].revenue_x, e[group].score_delta) == (1.0, 0.0), group
     assert e["director"].revenue_x != 1.0  # a group that is there still moves
 
+    _, effects = measure_effects(FakePredictor(jitter=0.01), film(director=None, cast=[]), NV)
+    e = by_group(effects)
+    for group in ("director", "cast"):
+        assert (e[group].revenue_x, e[group].score_delta) == (1.0, 0.0), group
+    assert e["budget"].revenue_x != 1.0
+
 
 def test_calibration_widens_the_actual_prediction_only():
     cal = Calibration(revenue_width=0.5, score_width=0.25, n_revenue=9, n_score=9, alpha=0.2, run_name="t")
