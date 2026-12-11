@@ -129,10 +129,10 @@ def test_each_number_belongs_to_the_group_named_before_it():
 
 
 @pytest.mark.parametrize("sentence, kinds", [
-    ("The main cast raised revenue.", []),
-    ("The main cast raised the score.", ["not reported"]),
-    ("The main cast lowered the score.", []),
-    ("The main cast lowered revenue.", ["not reported"]),
+    ("The main cast raised revenue (×1.5).", []),
+    ("The main cast raised the score (+0.3 points).", ["not reported"]),
+    ("The main cast lowered the score (−0.3 points).", []),
+    ("The main cast lowered revenue (×0.7).", ["not reported"]),
 ])
 def test_a_group_is_judged_on_the_sentence_target(sentence, kinds):
     assert sentence_problems(sentence, [Effect("cast", 1.5, -0.3)]) == kinds
@@ -142,14 +142,16 @@ def test_a_group_is_judged_on_the_sentence_target(sentence, kinds):
 def test_only_the_top_three_effects_may_be_named(target):
     effects = [Effect("director", 4.0, 0.4), Effect("cast", 3.0, 0.3), Effect("writers", 2.0, 0.2),
                Effect("production", 1.5, 0.1)]
-    assert sentence_problems(f"The screenwriters raised {target}.", effects) == []
-    assert sentence_problems(f"The production backing raised {target}.", effects) == ["not reported"]
+    third, fourth = ("×2.0", "×1.5") if target == "revenue" else ("+0.2 points", "+0.1 points")
+    assert sentence_problems(f"The screenwriters raised {target} ({third}).", effects) == []
+    assert sentence_problems(f"The production backing raised {target} ({fourth}).", effects) == ["not reported"]
 
 
 @pytest.mark.parametrize("target", ["revenue", "the score"])
 def test_a_negligible_effect_may_not_be_named(target):
     effects = [Effect("budget", 1.04, 0.019)]  # under the floors: ln 1.04 = 0.039 < 0.05 and 0.019 < 0.02
-    assert sentence_problems(f"The budget raised {target}.", effects) == ["not reported"]
+    number = "×1.04" if target == "revenue" else "+0.02 points"
+    assert sentence_problems(f"The budget raised {target} ({number}).", effects) == ["not reported"]
 
 
 @pytest.mark.parametrize("sentence", [
@@ -167,7 +169,7 @@ def test_every_negation_word_fails(sentence):
 
 
 def test_a_multiplier_in_a_score_sentence_fails():
-    assert sentence_problems("The director raised the score (×2.0).", EFFECTS) == ["number"]
+    assert sentence_problems("The director raised the score (×2.0).", EFFECTS) == ["number", "number"]
 
 
 def test_a_points_figure_in_words_with_no_group_fails():
@@ -260,8 +262,51 @@ def test_checker_odd_sentences_fail(sentence, prefix):
     assert_problem(f"{GOOD} {sentence}", prefix)
 
 
-def test_a_mention_without_a_number_and_other_verb_forms_pass():
-    assert check(f"{GOOD} The director also boosts revenue. The budget trims the score.", PRED, EFFECTS).ok
+def test_other_verb_forms_and_openers_pass():
+    extra = ("The director also boosts revenue (×2.0). However, the budget trims the score (−0.4 points). "
+             "But revenue is reduced by the budget (×0.5) and the distributor (×0.8).")
+    assert check(f"{GOOD} {extra}", PRED, EFFECTS) == CheckResult(True, [])
+
+
+@pytest.mark.parametrize("sentence, prefix", [
+    ("That adds one point to the score.", "no input named:"),
+    ("The director raised the score by a couple of points.", "number:"),
+    ("The director raised the score by a full point.", "number:"),
+    ("The director raised the score (+0.5 points) by one.", "number:"),
+    ("Marketing pushes revenue up.", "target:"),
+    ("It also hurts the score.", "target:"),
+    ("The director and the marketing push raised revenue.", "number:"),
+    ("Revenue is raised by the marketing push and the director (×2.0).", "number:"),
+    ("The director (×2.0) and the marketing push raised revenue.", "number:"),
+    ("The director raised revenue (×2.0) at the expense of audience ratings.", "number:"),
+    ("The budget lowered the score (−0.4 points) but helped at the box office.", "number:"),
+    ("The main cast raised revenue many times over.", "number:"),
+    ("The director and the marketing push and the director raised revenue (×2.0).", "number:"),
+    ("The director and the marketing push raised revenue (×2.0).", "number:"),
+    ("Revenue is raised by the director and the main cast (×1.5).", "number:"),
+    ("Revenue is raised by the director (×2.0), the marketing push and the main cast (×1.5).", "number:"),
+    ("Revenue is raised by the director (×2.0) with the main cast (×1.5).", "number:"),
+    ("The director failed to lift revenue (×2.0).", "negation:"),
+    ("The director did little to boost revenue (×2.0).", "negation:"),
+    ("The budget barely lowered revenue (×0.5).", "negation:"),
+    ("The budget hardly lowered revenue (×0.5).", "negation:"),
+    ("The director was unable to raise revenue (×2.0).", "negation:"),
+])
+def test_wrong_sentences_fail(sentence, prefix):
+    assert_problem(f"{GOOD} {sentence}", prefix)
+
+
+@pytest.mark.parametrize("pred", [
+    np.full((2, 3), np.nan),
+    np.array([[18.0, np.inf, 20.0], [5.2, 6.5, 7.6]]),
+    np.array([[18.0, 19.0, 20.0], [5.2, -np.inf, 7.6]]),
+    np.array([[18.0, 1000.0, 20.0], [5.2, 6.5, 7.6]]),
+    np.array([[-1000.0, 19.0, 20.0], [5.2, 6.5, 7.6]]),
+    PRED.T,
+])
+def test_an_unusable_prediction_fails_without_raising(pred):
+    result = check(GOOD, pred, EFFECTS)
+    assert not result.ok and result.problems[0].startswith("pred:")
 
 
 @pytest.mark.parametrize("paragraph", ["", "Too short.", f"{GOOD} {GOOD}"])

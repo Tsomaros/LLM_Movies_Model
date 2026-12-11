@@ -5,12 +5,14 @@
 It fails closed: whatever cannot be attributed is a problem. The paragraph is read sentence by sentence:
 - a sentence naming an input group (GROUP_KEYWORDS) needs one direction (raise or lower), one target (revenue or score) and
   no negation; each group in it must be among top(effects, target) on that side. Its only numbers are "×n" (revenue) or
-  "±n points" (score), each belonging to the group named before it and close to that group's effect;
+  "±n points" (score). Each input has a size of its own, close to its effect, closing its item; items are joined by
+  ", " or " and ", and nothing follows the last one;
 - the other sentences hold the prediction: in order, the money figures are the p50, p10 and p90 of revenue and the other
-  figures the p50, p10 and p90 of the score. They have no direction word and no effect number.
+  figures the p50, p10 and p90 of the score. They have no direction word, "×" or "point", and say "revenue" or "score"
+  only beside a figure.
 
-Problems start with "length:", "direction:", "target:", "negation:", "not reported:", "number:", "no input named:" or
-"figures:".
+Problems start with "length:", "direction:", "target:", "negation:", "not reported:", "number:", "no input named:" 
+"figures:", or are one "pred:" problem when the prediction itself is unusable.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 
@@ -27,6 +30,7 @@ from llm_movies.explain.templates import LOWER_WORDS, RAISE_WORDS, TARGET_WORDS,
 from llm_movies.prompt.render import money
 
 MIN_WORDS, MAX_WORDS = 60, 150  # looser than the template's 80 to 120
+MAX_LOG_REVENUE = 700  # math.exp overflows a little above
 
 GROUP_KEYWORDS: dict[str, tuple[str, ...]] = {
     "director": ("director", "directors", "directing"),
@@ -57,7 +61,7 @@ _RAISE = _any_of((*RAISE_WORDS, "raise", "raises", "raising", "lift", "lifts", "
 _LOWER = _any_of((*LOWER_WORDS, "lower", "lowers", "lowering", "reduce", "reduces", "reducing", "trim", "trims", "trimming",
                   "decrease", "decreases", "decreased", "decreasing"))
 _TARGETS = {target: _any_of(words) for target, words in TARGET_WORDS.items()}
-_NEGATION = re.compile(r"\b(?:not|no|never|without|nothing|neither|nor|cannot)\b|n't\b")
+_NEGATION = re.compile(r"\b(?:not|no|never|without|nothing|neither|nor|cannot|unable|hardly|barely|little|fail\w*)\b|n't\b")
 _NUMBER_WORDS = re.compile(
     r"%|\w*fold\b|\b(?:twice|thrice|doubl\w*|tripl\w*|quadrupl\w*|half|halv\w*|quarters?|thirds?|tenths?|percent\w*|per cent|"
     r"zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|"
@@ -71,6 +75,13 @@ _POINTS = re.compile(r"(?<![\w.])([+\-−])(\d+(?:\.\d+)?) points\b")
 _FIXED = re.compile(r"(?<![\d.])80% range\b|\bout of 10(?!\.?\d)")
 _MONEY = re.compile(r"(?<![-+−×])\$(\d+(?:\.\d+)?)([kmb])?" + _END)
 _BARE = re.compile(r"(?<![\w.,$+\-−×])\d+(?:\.\d+)?" + _END)
+_POINT = re.compile(r"\bpoints?\b")
+_SIZE_WORD = re.compile(r"\b(?:one|points?)\b")
+# a sentence naming inputs reads "<opening> item, item and item." where an item ends with the size of the one input it names
+_OPENER = re.compile(r"^(?:but |(?:here|meanwhile|also|however), )")
+_NEXT_ITEM = re.compile(r"\)?(?:, | and )")
+_SEPARATOR = re.compile(r"[,;:&—–]|\b(?:and|or|plus|with|but|as well as)\b")
+_WITHIN_NAME = re.compile(r"(?: \w+)? and ")  # "the franchise and source material", "the release plan and timing"
 _SCALE = {"": 1.0, "k": 1e3, "m": 1e6, "b": 1e9}
 
 
@@ -94,6 +105,31 @@ def _amount(match: re.Match[str]) -> float:
     return float(match[1]) * _SCALE[match[2] or ""]
 
 
+def _names_one_input(item: str) -> bool:
+    """One input is named, and no separator could bring in a second thing for the item's size to cover."""
+    names = list(_KEYWORD.finditer(item))
+    if len({_GROUP_OF[m.group()] for m in names}) != 1:
+        return False
+    outside = f"{item[: names[0].start()]} | {item[names[-1].end() :]}"
+    return not _SEPARATOR.search(outside) and all(_WITHIN_NAME.fullmatch(item[a.end() : b.start()]) for a, b in pairwise(names))
+
+
+def _unsized(sentence: str, sizes: list[re.Match[str]]) -> bool:
+    """Whether some input is named without a size of its own, or something is said beside the items."""
+    opener = _OPENER.match(sentence)
+    start = opener.end() if opener else 0
+    for i, size in enumerate(sizes):
+        if i:
+            link = _NEXT_ITEM.match(sentence, start)
+            if link is None:
+                return True
+            start = link.end()
+        if not _names_one_input(sentence[start : size.start()]):
+            return True
+        start = size.end()
+    return not sizes or sentence[start:] not in (").", ".")
+
+
 def _group_sentence(sentence: str, mentions: list[tuple[int, str]], effects: list[Effect]) -> list[str]:
     up = _RAISE.search(sentence) is not None
     targets = [target for target, words in _TARGETS.items() if words.search(sentence)]
@@ -113,7 +149,10 @@ def _group_sentence(sentence: str, mentions: list[tuple[int, str]], effects: lis
     problems = [f"not reported: {g} is not a {side} effect on {target}" for _, g in mentions if g not in listed]
 
     pattern = _TIMES if target == "revenue" else _POINTS
-    for match in pattern.finditer(sentence):
+    sizes = list(pattern.finditer(sentence))
+    if _unsized(sentence, sizes):
+        problems.append(f"number: each input needs a size of its own, closing its item: {sentence!r}")
+    for match in sizes:
         before = [group for start, group in mentions if start < match.start()]
         if not before:
             problems.append(f"number: {match[0]} comes before any input")
@@ -131,7 +170,7 @@ def _group_sentence(sentence: str, mentions: list[tuple[int, str]], effects: lis
             problems.append(f"number: {match[0]} is not the effect of {effect.group} on {target}")
 
     rest = pattern.sub(" ", sentence)
-    if _has_number(rest) or "×" in rest or re.search(r"\bone\b", rest):  # "each one" is fine where no input is named
+    if _has_number(rest) or "×" in rest or _SIZE_WORD.search(rest):  # "each one" is fine where no input is named
         problems.append(f"number: a number that cannot be checked in {sentence!r}")
     return problems
 
@@ -139,12 +178,16 @@ def _group_sentence(sentence: str, mentions: list[tuple[int, str]], effects: lis
 def _plain_sentence(sentence: str, amounts: list[float], scores: list[float]) -> list[str]:
     """A sentence naming no input: its figures are added to `amounts` and `scores`."""
     problems = []
-    if _RAISE.search(sentence) or _LOWER.search(sentence) or "×" in sentence or re.search(r"\d ?points?\b", sentence):
+    if _RAISE.search(sentence) or _LOWER.search(sentence) or "×" in sentence or _POINT.search(sentence):
         problems.append(f"no input named: {sentence!r}")
     rest = _FIXED.sub(" ", sentence)
-    amounts += [_amount(m) for m in _MONEY.finditer(rest)]
+    money_here = [_amount(m) for m in _MONEY.finditer(rest)]
     rest = _MONEY.sub(" ", rest)
-    scores += [float(m) for m in _BARE.findall(rest)]
+    scores_here = [float(m) for m in _BARE.findall(rest)]
+    if not money_here + scores_here and any(words.search(sentence) for words in _TARGETS.values()):
+        problems.append(f"target: revenue or score without a prediction figure: {sentence!r}")
+    amounts += money_here
+    scores += scores_here
     if _has_number(_BARE.sub(" ", rest)):
         problems.append(f"number: a number that cannot be checked in {sentence!r}")
     return problems
@@ -164,6 +207,8 @@ def _figures(amounts: list[float], scores: list[float], pred: np.ndarray) -> lis
 
 
 def check(paragraph: str, pred: np.ndarray, effects: list[Effect]) -> CheckResult:
+    if pred.shape != (2, 3) or not np.isfinite(pred).all() or (np.abs(pred[0]) > MAX_LOG_REVENUE).any():
+        return CheckResult(False, ["pred: not a finite (2, 3) prediction with a usable log revenue"])
     problems = []
     if not MIN_WORDS <= word_count(paragraph) <= MAX_WORDS:
         problems.append(f"length: {word_count(paragraph)} words, not {MIN_WORDS} to {MAX_WORDS}")
