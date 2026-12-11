@@ -150,7 +150,7 @@ def test_named_effects_keeps_every_effect_and_zeroes_only_the_unprinted_sizes():
     for seed in range(20):
         paragraph = template_paragraph(BIG_PRED, BIG, seed)
 
-        def printed(e, size):
+        def printed(e, size, paragraph=paragraph):
             return any(f"{phrase} ({size})" in paragraph for phrase in GROUP_PHRASES[e.group])
 
         # what the paragraph says decides, per effect and per target

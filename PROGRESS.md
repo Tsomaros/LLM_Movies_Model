@@ -2,7 +2,7 @@
 
 ## Now
 - 2026-12-11: **Phase 3 Task 7 code done: writer training data** (`llm_movies/explain/writer_data.py`,
-  `notebooks/14_writer.ipynb` part A). Full suite @N@ passed, ruff clean; code-reviewer and test-auditor done. Not run on
+  `notebooks/14_writer.ipynb` part A). Full suite 1569 passed, ruff clean; code-reviewer and test-auditor done. Not run on
   a GPU or the real films.
   - Owner decision applied: no director or cast effect for a film that has none.
   - The prompt lists only the effects its paragraph names (`templates.named_effects`); **Task 9 must build the writer's
