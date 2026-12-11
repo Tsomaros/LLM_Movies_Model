@@ -155,7 +155,11 @@ def test_length_is_limited(paragraph):
     assert any(p.startswith("length:") for p in check(paragraph, PRED, EFFECTS).problems)
 
 
-def test_check_never_raises():
+def test_checker_odd_shapes_fail_safely():
+    for old, new in (("(×2.0)", "(1.8x)"), ("(×2.0)", "(80% more)"), ("+0.5 points", "three-tenths of a point"), ("(×2.0)", "(twice)")):
+        assert_problem(changed(old, new), "number:")
+    assert_problem(changed("(×2.0)", "(×2.0), the synopsis"), "not reported:", "text")
+
     rng = random.Random(0)
     pieces = [*"0123456789.,!?()+-−×$%½²' \n\x00KMBx", "the cast", "revenue", "score", "raised", "lowered", " points", "80% range",
               "out of 10", "not", "synopsis", "n’t", "١", "Ⅻ", "％"]
