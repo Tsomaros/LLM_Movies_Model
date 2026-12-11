@@ -1,6 +1,9 @@
 # Progress
 
 ## Now
+- 2026-12-11: **Phase 3 Task 2 finished: the calibration run is in** (`reports/phase3_calibration.md`, `final@step615`).
+  Validation coverage after calibration: revenue 80.8%, score 80.4% (target 80%), so no time-shift finding.
+  - The revenue ranges are very wide: median p90 is 95x p10 (71x before). Calibration fixes coverage, not sharpness.
 - 2026-12-10: **Phase 3 Task 5 done: template paragraphs** (`llm_movies/explain/templates.py`). Full suite 1382 passed, ruff
   clean; code-reviewer and test-auditor done. Review fixes: every paragraph with effects now says they do not add up, and
   the group phrases claim only what is measured.

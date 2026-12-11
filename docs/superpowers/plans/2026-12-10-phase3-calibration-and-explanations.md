@@ -80,7 +80,7 @@ tests/inference/, tests/calibrate/, tests/explain/, tests/eval/test_explain_eval
 - CLI `python -m llm_movies.calibrate.cqr --run final [--data DIR]`: predicts the calibration rows of `films.parquet`, fits both widths, uploads `runs/final/calibration.json`, then writes `reports/phase3_calibration.md`: widths, and validation (all 5,144 films) `coverage_80` and median width before and after, per target.
 - [x] **Step 1: Failing tests:** `test_width_rank_hand_worked` (10 scores, alpha 0.2 → the 9th smallest), `test_coverage_on_exchangeable_synthetic` (fit on 2,000 synthetic rows, coverage on another 20,000 within 0.80 ± 0.02), `test_negative_width_keeps_order`, `test_score_clipped_to_0_10`, `test_median_never_moves`, `test_json_roundtrip`, `test_fit_reads_only_calibration_rows` (rows of other splits in the frame are ignored).
 - [x] **Step 2–4:** FAIL → implement → PASS. Commit `feat(calibrate): conformal widths`.
-- [ ] **Step 5 (owner, T4):** run `13_calibrate.ipynb`; commit the report as `docs: Phase 3 calibration`. Expected: validation coverage close to 80% for both targets; if one is off by more than 3 points, record it as a time-shift finding (calibration years are older than validation), not a reason to refit on validation.
+- [x] **Step 5 (owner, T4):** run `13_calibrate.ipynb`; commit the report as `docs: Phase 3 calibration`. Expected: validation coverage close to 80% for both targets; if one is off by more than 3 points, record it as a time-shift finding (calibration years are older than validation), not a reason to refit on validation.
 
 ### Task 3: Effect groups and neutral values
 
