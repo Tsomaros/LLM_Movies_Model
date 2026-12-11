@@ -32,6 +32,17 @@ def assert_problem(paragraph: str, prefix: str, text: str = "") -> None:
     assert any(p.startswith(prefix) and text in p for p in result.problems), result.problems
 
 
+def sentence_problems(sentence: str, effects: list[Effect]) -> list[str]:
+    """The kinds of problem one sentence has by itself (a lone sentence is also too short and lacks the figures)."""
+    problems = check(sentence, PRED, effects).problems
+    return [p.split(":")[0] for p in problems if not p.startswith(("length:", "figures:"))]
+
+
+def swapped(a: str, b: str) -> str:
+    assert a in GOOD and b in GOOD
+    return GOOD.replace(a, "@", 1).replace(b, a, 1).replace("@", b)
+
+
 def test_the_unchanged_paragraph_passes():
     assert check(GOOD, PRED, EFFECTS) == CheckResult(True, [])
 
@@ -63,6 +74,8 @@ def test_flipped_verb_fails():
 
 def test_wrong_multiplier_fails():
     assert check(changed("×2.0", "×2.29"), PRED, EFFECTS).ok  # within 15%
+    assert check(changed("×2.0", "×1.71"), PRED, EFFECTS).ok  # 2.0 - 0.29, the limit is 0.30
+    assert_problem(changed("×2.0", "×1.69"), "number:", "×1.69")
     assert_problem(changed("×2.0", "×2.31"), "number:", "×2.31")
     assert_problem(changed("×2.0", "×1.0"), "number:", "×1.0")
 
@@ -70,6 +83,8 @@ def test_wrong_multiplier_fails():
 def test_wrong_points_fail():
     assert check(changed("+0.5 points", "+0.59 points"), PRED, EFFECTS).ok
     assert_problem(changed("+0.5 points", "+0.61 points"), "number:", "+0.61 points")
+    assert check(changed("+0.5 points", "+0.41 points"), PRED, EFFECTS).ok
+    assert_problem(changed("+0.5 points", "+0.39 points"), "number:", "+0.39 points")
     assert_problem(changed("+0.5 points", "−0.5 points"), "number:", "−0.5 points")
     assert check(changed("−0.4 points", "-0.4 points"), PRED, EFFECTS).ok  # ASCII minus
 
@@ -82,6 +97,82 @@ def test_number_on_the_wrong_side_fails_even_within_tolerance():
         assert old in paragraph
         result = check(paragraph.replace(old, new), PRED, effects)
         assert any(p.startswith("number:") and new in p for p in result.problems), result.problems
+
+
+@pytest.mark.parametrize("sentence, kinds", [
+    # true values 0.95 and -0.05: each wrong number is within tolerance, but on the raising side or says "no change"
+    ("The director lowered revenue (×0.99).", []),
+    ("The director lowered revenue (×1.01).", ["number"]),
+    ("The director lowered revenue (×1.0).", ["number"]),
+    ("The director lowered the score (−0.01 points).", []),
+    ("The director lowered the score (+0.01 points).", ["number"]),
+    ("The director lowered the score (−0.0 points).", ["number"]),
+])
+def test_number_on_the_wrong_side_of_a_lowering_effect_fails(sentence, kinds):
+    assert sentence_problems(sentence, [Effect("director", 0.95, -0.05)]) == kinds
+
+
+@pytest.mark.parametrize("sentence, kinds", [
+    # true values 1.96 and 0.46, which the template prints as ×2.0 and +0.5: limits are 1.96 ± 0.294 and 0.46 ± 0.1
+    ("The director raised revenue (×2.25).", []),
+    ("The director raised revenue (×2.27).", ["number"]),
+    ("The director raised the score (+0.37 points).", []),
+    ("The director raised the score (+0.58 points).", ["number"]),
+])
+def test_tolerance_is_against_the_true_effect_not_the_printed_one(sentence, kinds):
+    assert sentence_problems(sentence, [Effect("director", 1.96, 0.46)]) == kinds
+
+
+def test_each_number_belongs_to_the_group_named_before_it():
+    swapped_numbers = "Revenue is raised by the director (×1.5) and the main cast (×2.0)."  # true: 2.0 and 1.5
+    assert sentence_problems(swapped_numbers, EFFECTS) == ["number", "number"]
+
+
+@pytest.mark.parametrize("sentence, kinds", [
+    ("The main cast raised revenue.", []),
+    ("The main cast raised the score.", ["not reported"]),
+    ("The main cast lowered the score.", []),
+    ("The main cast lowered revenue.", ["not reported"]),
+])
+def test_a_group_is_judged_on_the_sentence_target(sentence, kinds):
+    assert sentence_problems(sentence, [Effect("cast", 1.5, -0.3)]) == kinds
+
+
+@pytest.mark.parametrize("target", ["revenue", "the score"])
+def test_only_the_top_three_effects_may_be_named(target):
+    effects = [Effect("director", 4.0, 0.4), Effect("cast", 3.0, 0.3), Effect("writers", 2.0, 0.2),
+               Effect("production", 1.5, 0.1)]
+    assert sentence_problems(f"The screenwriters raised {target}.", effects) == []
+    assert sentence_problems(f"The production backing raised {target}.", effects) == ["not reported"]
+
+
+@pytest.mark.parametrize("target", ["revenue", "the score"])
+def test_a_negligible_effect_may_not_be_named(target):
+    effects = [Effect("budget", 1.04, 0.019)]  # under the floors: ln 1.04 = 0.039 < 0.05 and 0.019 < 0.02
+    assert sentence_problems(f"The budget raised {target}.", effects) == ["not reported"]
+
+
+@pytest.mark.parametrize("sentence", [
+    "The director never raised revenue.",
+    "No director raised revenue.",
+    "Without the director, revenue is raised.",
+    "Nothing about the director raised revenue.",
+    "Neither director raised revenue.",
+    "Nor has the director raised revenue.",
+    "The director cannot have raised revenue.",
+    "The director can't have raised revenue.",
+])
+def test_every_negation_word_fails(sentence):
+    assert sentence_problems(sentence, EFFECTS) == ["negation"]
+
+
+def test_a_multiplier_in_a_score_sentence_fails():
+    assert sentence_problems("The director raised the score (×2.0).", EFFECTS) == ["number"]
+
+
+def test_a_points_figure_in_words_with_no_group_fails():
+    assert not check(f"{GOOD} That adds 1 point to the score.", PRED, EFFECTS).ok  # the digit form is caught
+    assert not check(f"{GOOD} That adds one point to the score.", PRED, EFFECTS).ok
 
 
 def test_extra_group_fails():
@@ -99,12 +190,30 @@ def test_wrong_revenue_figure_fails():
     assert_problem(changed("$500M", "$600M"), "figures: revenue")
     assert_problem(changed("$200M", "a lot"), "figures: revenue")
     assert_problem(GOOD + " That is $200M.", "figures: revenue")
+    assert check(changed("$200M", "$180M"), PRED, EFFECTS).ok
+    assert_problem(changed("$200M", "$179M"), "figures: revenue")
+    assert_problem(changed("$200M", "-$200M"), "number:")
+
+
+@pytest.mark.parametrize("a, b, prefix", [
+    ("$200M", "$80M", "figures: revenue"),  # expected and low
+    ("$80M", "$500M", "figures: revenue"),  # low and high
+    ("6.5", "5.2", "figures: score"),
+    ("5.2", "7.6", "figures: score"),
+])
+def test_figures_out_of_order_fail(a, b, prefix):
+    assert_problem(swapped(a, b), prefix)
 
 
 def test_wrong_score_figure_fails():
     assert_problem(changed("6.5", "6.8"), "figures: score")
     assert_problem(changed("7.6", "8.6"), "figures: score")
     assert_problem(GOOD + " Call it 6.5 overall.", "figures: score")
+    assert check(changed("6.5", "6.59"), PRED, EFFECTS).ok  # within 0.1
+    assert check(changed("6.5", "6.41"), PRED, EFFECTS).ok
+    assert_problem(changed("6.5", "6.61"), "figures: score")
+    assert_problem(changed("6.5", "6.39"), "figures: score")
+    assert_problem(changed("6.5", "good"), "figures: score")
 
 
 @pytest.mark.parametrize("old, new, prefix", [
@@ -120,6 +229,10 @@ def test_wrong_score_figure_fails():
     ("+0.5 points", "three-tenths of a point", "number:"),
     ("+0.5 points", "one point", "number:"),
     ("+0.5 points", "0.5 points", "number:"),
+    ("(×2.0)", "(triple)", "number:"),
+    ("(×2.0)", "(a quarter more)", "number:"),
+    ("(×2.0)", "(three times)", "number:"),
+    ("(×2.0)", "(dozens of times)", "number:"),
 ])
 def test_checker_odd_numbers_fail(old, new, prefix):
     assert_problem(changed(old, new), prefix)
@@ -134,6 +247,7 @@ def test_checker_odd_numbers_fail(old, new, prefix):
     ("That adds ×2.0.", "no input named:"),
     ("The buzz is worth +0.3 points.", "no input named:"),
     ("Marketing boosts it a lot.", "no input named:"),
+    ("Marketing trims it a lot.", "no input named:"),
     ("The director matters for revenue.", "direction:"),
     ("The director raised and lowered revenue.", "direction:"),
     ("The director boosts things.", "target:"),
@@ -153,6 +267,12 @@ def test_a_mention_without_a_number_and_other_verb_forms_pass():
 @pytest.mark.parametrize("paragraph", ["", "Too short.", f"{GOOD} {GOOD}"])
 def test_length_is_limited(paragraph):
     assert any(p.startswith("length:") for p in check(paragraph, PRED, EFFECTS).problems)
+
+
+@pytest.mark.parametrize("words, allowed", [(59, False), (60, True), (150, True), (151, False)])
+def test_length_limits_are_60_and_150_words(words, allowed):
+    problems = check(" ".join(["indeed"] * words), PRED, EFFECTS).problems
+    assert any(p.startswith("length:") for p in problems) is not allowed
 
 
 def test_checker_odd_shapes_fail_safely():
@@ -175,6 +295,8 @@ def test_checker_odd_shapes_fail_safely():
             text = rng.choices(pieces, k=rng.randint(0, 150))
         result = check("".join(text), pred, effects)
         assert result.ok == (not result.problems)
+        if i % 3 == 0:  # random pieces never hold the six figures, so they must not be shown
+            assert not result.ok
     assert not check("$" + "9" * 5000 + " ×" + "9" * 5000, PRED, EFFECTS).ok
 
 
@@ -189,6 +311,8 @@ def test_keywords_cover_every_group_without_overlap():
     for group, keywords in GROUP_KEYWORDS.items():
         for text in (*keywords, *GROUP_PHRASES[group]):
             assert keyword_groups(text) == {group}, text
+    for word in ("synopsis", "tagline", "story summary"):  # the dropped field, in the brief's words
+        assert keyword_groups(word) == {"text"}, word
 
 
 def test_keywords_match_whole_words_longest_first():
