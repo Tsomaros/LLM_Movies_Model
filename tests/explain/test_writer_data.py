@@ -3,6 +3,7 @@ import io
 import math
 import re
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -18,7 +19,14 @@ from llm_movies.explain import writer_data
 from llm_movies.explain.effects import Effect, measure_effects
 from llm_movies.explain.faithfulness import CheckResult
 from llm_movies.explain.neutral import NeutralValues
-from llm_movies.explain.templates import EFFECTS_NOTE, GROUP_PHRASES, named_effects, template_paragraph
+from llm_movies.explain.templates import (
+    EFFECTS_NOTE,
+    GROUP_PHRASES,
+    format_points,
+    format_x,
+    named_effects,
+    template_paragraph,
+)
 from llm_movies.explain.writer_data import build_writer_dataset, run, writer_prompt
 from llm_movies.inference.predictor import Predictor
 from llm_movies.model.checkpoint import save_checkpoint
@@ -139,12 +147,28 @@ def test_prompt_lists_only_what_the_paragraph_names(monkeypatch):
 
 
 def test_named_effects_keeps_every_effect_and_zeroes_only_the_unprinted_sizes():
-    named = named_effects(BIG_PRED, BIG, 0)
-    assert [e.group for e in named] == [e.group for e in BIG]
-    assert all(n.revenue_x in (e.revenue_x, 1.0) and n.score_delta in (e.score_delta, 0.0) for n, e in zip(named, BIG, strict=True))
-    assert named != BIG
+    for seed in range(20):
+        paragraph = template_paragraph(BIG_PRED, BIG, seed)
+
+        def printed(e, size):
+            return any(f"{phrase} ({size})" in paragraph for phrase in GROUP_PHRASES[e.group])
+
+        # what the paragraph says decides, per effect and per target
+        want = [
+            Effect(
+                e.group,
+                e.revenue_x if printed(e, format_x(e.revenue_x)) else 1.0,
+                e.score_delta if printed(e, format_points(e.score_delta)) else 0.0,
+            )
+            for e in BIG
+        ]
+        assert want != BIG  # something was trimmed
+        assert named_effects(BIG_PRED, BIG, seed) == want, seed
     few = BIG[:1]
     assert named_effects(BIG_PRED, few, 0) == few
+    # negligible sizes are never printed: ln 1.02 = 0.0198 is under the 0.05 revenue floor, 0.01 under the 0.02 score floor
+    negligible = [Effect("director", 1.02, 0.5), Effect("cast", 1.5, 0.01)]
+    assert named_effects(BIG_PRED, negligible, 0) == [Effect("director", 1.0, 0.5), Effect("cast", 1.5, 0.0)]
 
 
 def test_stops_once_too_many_paragraphs_fail(monkeypatch, capsys):
@@ -165,10 +189,13 @@ def test_stops_once_too_many_paragraphs_fail(monkeypatch, capsys):
 
 def test_prints_the_device_first_and_the_time_on_each_progress_line(monkeypatch, capsys):
     monkeypatch.setattr(writer_data, "CHUNK", 3)
-    build_writer_dataset(FakePredictor(), films_frame(), NV)
+    predictor = FakePredictor()
+    # a clock that starts at 100 s and moves 10 s per forward batch (one batch per chunk here)
+    monkeypatch.setattr(writer_data, "time", SimpleNamespace(perf_counter=lambda: 100.0 + 10 * len(predictor.calls)))
+    build_writer_dataset(predictor, films_frame(), NV)
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "device: fake-device"
-    assert [bool(re.fullmatch(rf"{done}/8 films, \d+ s", line)) for done, line in zip((3, 6, 8), lines[1:4], strict=True)] == [True] * 3
+    assert lines[1:4] == ["3/8 films, 10 s", "6/8 films, 20 s", "8/8 films, 30 s"]  # since the start, not per chunk
 
 
 # more than 1% raises: 1 of 100 and 3 of 300 are exactly 1% (allowed, and 3 shows it is a share, not a count), 2 of 100 is 2%
@@ -229,11 +256,11 @@ def test_push_checks_the_data_repo_before_any_forward_pass(monkeypatch, tmp_path
     films_frame().to_parquet(tmp_path / "films.parquet")
 
     class PublicDataRepo(_RepoSpyHub):
-        def dataset_info(self, repo_id):
-            return type("Info", (), {"private": False})()
+        def dataset_info(self, repo_id):  # only the data repo is public, so checking another one finds nothing
+            return type("Info", (), {"private": repo_id != "me/data"})()
 
     hub = PublicDataRepo()
-    with pytest.raises(RuntimeError, match="public"):
+    with pytest.raises(RuntimeError, match="me/data is public"):
         run("t", tmp_path, out=tmp_path / "out", push=True, api=hub)
     assert predictor.calls == [] and hub.commits == []
 
@@ -243,9 +270,16 @@ def test_neutral_values_are_uploaded_before_the_loop_and_survive_its_failure(mon
     films_frame().to_parquet(tmp_path / "films.parquet")
     hub = _RepoSpyHub()
     monkeypatch.setattr(writer_data, "check", lambda *args: CheckResult(False, ["no"]))
+    committed, forward = [], predictor.predict_texts
+
+    def predict_texts(texts, batch_size=16):
+        committed.append(list(hub.commits))
+        return forward(texts, batch_size)
+
+    monkeypatch.setattr(predictor, "predict_texts", predict_texts)
     with pytest.raises(ValueError, match="fail the checker"):
         run("t", tmp_path, out=tmp_path / "out", push=True, api=hub)
-    assert predictor.calls  # the loop did run
+    assert committed[0] == [["runs/t/neutral.json"]]  # already uploaded at the first forward pass
     assert hub.commits == [["runs/t/neutral.json"]]
     assert hub.files["runs/t/neutral.json"] == (tmp_path / "out" / "neutral.json").read_bytes()
 

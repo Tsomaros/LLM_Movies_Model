@@ -439,6 +439,26 @@ def test_notebook_14_syncs_cuda_torch_and_the_train_extra_and_pushes_the_writer_
     assert cli_calls(load(nb14)) == ["!uv run python -m llm_movies.explain.writer_data --run final --n 5000 --push"]
 
 
+def test_notebook_14_reupload_command_sends_only_the_writer_parquet_where_the_run_would(monkeypatch):
+    # the command sits in markdown, so no other check in this file sees it
+    from llm_movies.data import hub_store
+    from llm_movies.explain.writer_data import OUT
+    from llm_movies.model.config import TrainConfig
+
+    nb14 = NOTEBOOKS[EXPECTED.index("14_writer.ipynb")]
+    (command,) = re.findall(r"```\n(!.*?)\n```", _markdown(nb14), re.DOTALL)
+    mkdir, copy, upload = chain_parts(command)
+    staging = "/content/reupload"  # not the output folder: that one also holds neutral.json
+    assert mkdir == f"!mkdir -p {staging}"
+    assert copy == f"!cp {(OUT / 'writer.parquet').as_posix()} {staging}/"
+    calls = []
+    monkeypatch.setattr(hub_store, "make_api", lambda: None)
+    monkeypatch.setattr(hub_store, "upload", lambda folder, repo, path, **kw: calls.append((folder.as_posix(), repo, path)))
+    assert upload.startswith("!uv run python -m llm_movies.data.hub_store ")
+    hub_store.main(upload.split()[5:])  # the real parser reads the arguments
+    assert calls == [(staging, TrainConfig.data_repo, "writer")]  # so the file lands at writer/writer.parquet
+
+
 @pytest.mark.parametrize("name", ["01_pull_tmdb.ipynb", "02_pull_wikidata.ipynb", "03_build_and_export.ipynb"])
 def test_data_notebooks_still_sync_without_extras(name):
     assert _sync_lines(NOTEBOOKS[EXPECTED.index(name)]) == ["!uv sync --frozen"]
