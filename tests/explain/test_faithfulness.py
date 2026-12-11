@@ -296,6 +296,23 @@ def test_wrong_sentences_fail(sentence, prefix):
     assert_problem(f"{GOOD} {sentence}", prefix)
 
 
+@pytest.mark.parametrize("sentence", [
+    "The director and the marketing push raised revenue.",
+    "Revenue is raised by the marketing push and the director (×2.0).",
+    "The director (×2.0) and the marketing push raised revenue.",
+    "The director raised revenue (×2.0) at the expense of audience ratings.",
+    "The budget lowered the score (−0.4 points) but helped at the box office.",
+    "The main cast raised revenue many times over.",
+    "The director and the marketing push and the director raised revenue (×2.0).",
+    "The director and the marketing push raised revenue (×2.0).",
+    "Revenue is raised by the director and the main cast (×1.5).",
+    "Revenue is raised by the director (×2.0), the marketing push and the main cast (×1.5).",
+    "Revenue is raised by the director (×2.0) with the main cast (×1.5).",
+])
+def test_an_input_without_its_own_size_is_reported_as_such(sentence):
+    assert_problem(f"{GOOD} {sentence}", "number:", "size of its own")
+
+
 @pytest.mark.parametrize("pred", [
     np.full((2, 3), np.nan),
     np.array([[18.0, np.inf, 20.0], [5.2, 6.5, 7.6]]),
@@ -303,6 +320,11 @@ def test_wrong_sentences_fail(sentence, prefix):
     np.array([[18.0, 1000.0, 20.0], [5.2, 6.5, 7.6]]),
     np.array([[-1000.0, 19.0, 20.0], [5.2, 6.5, 7.6]]),
     PRED.T,
+    PRED.tolist(),
+    None,
+    PRED.astype(complex),
+    PRED.astype(object),
+    PRED.astype(str),
 ])
 def test_an_unusable_prediction_fails_without_raising(pred):
     result = check(GOOD, pred, EFFECTS)

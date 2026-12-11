@@ -207,7 +207,8 @@ def _figures(amounts: list[float], scores: list[float], pred: np.ndarray) -> lis
 
 
 def check(paragraph: str, pred: np.ndarray, effects: list[Effect]) -> CheckResult:
-    if pred.shape != (2, 3) or not np.isfinite(pred).all() or (np.abs(pred[0]) > MAX_LOG_REVENUE).any():
+    real = isinstance(pred, np.ndarray) and pred.dtype.kind in "iuf"
+    if not real or pred.shape != (2, 3) or not np.isfinite(pred).all() or (np.abs(pred[0]) > MAX_LOG_REVENUE).any():
         return CheckResult(False, ["pred: not a finite (2, 3) prediction with a usable log revenue"])
     problems = []
     if not MIN_WORDS <= word_count(paragraph) <= MAX_WORDS:
