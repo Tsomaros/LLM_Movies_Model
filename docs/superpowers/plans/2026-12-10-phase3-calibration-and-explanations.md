@@ -143,8 +143,8 @@ tests/inference/, tests/calibrate/, tests/explain/, tests/eval/test_explain_eval
   `Revenue: $12M / $45M / $160M` · `Score: 5.7 / 6.4 / 7.1` · `Revenue up: director ×1.8; cast ×1.3` · `Revenue down: budget ×0.7` · `Score up: …` · `Score down: …` · `Paragraph:` (group names as in `GROUPS`; only the top effects).
 - `build_writer_dataset(predictor, df, nv, n: int = 5000, seed: int = 0) -> pd.DataFrame` with columns `tmdb_id, prompt, paragraph, seed`: `n` train films sampled with `seed`, effects by `measure_many`, paragraph = `template_paragraph(pred, effects, seed=i)` with a different seed per film so phrasing varies.
 - CLI `python -m llm_movies.explain.writer_data --run final --n 5000 [--data DIR] [--push]` → also fits and uploads `runs/final/neutral.json`, writes `writer/writer.parquet` to the data repo.
-- [ ] **Step 1: Failing tests** (tiny model): `test_prompt_layout_exact` (golden string), `test_dataset_columns_and_size` (n = 5), `test_paragraphs_pass_checker`, `test_uses_train_rows_only`.
-- [ ] **Step 2–4:** FAIL → implement → PASS. Commit `feat(explain): writer training data`.
+- [x] **Step 1: Failing tests** (tiny model): `test_prompt_layout_exact` (golden string), `test_dataset_columns_and_size` (n = 5), `test_paragraphs_pass_checker`, `test_uses_train_rows_only`.
+- [x] **Step 2–4:** FAIL → implement → PASS. Commit `feat(explain): writer training data`.
 - [ ] **Step 5 (owner, T4):** run part A of `14_writer.ipynb` (5,000 films × 12 forward passes; record the time in `PROGRESS.md`).
 
 ### Task 8: Writer adapter training

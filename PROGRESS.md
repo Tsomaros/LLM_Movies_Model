@@ -1,6 +1,15 @@
 # Progress
 
 ## Now
+- 2026-12-11: **Phase 3 Task 7 code done: writer training data** (`llm_movies/explain/writer_data.py`,
+  `notebooks/14_writer.ipynb` part A). Full suite @N@ passed, ruff clean; code-reviewer and test-auditor done. Not run on
+  a GPU or the real films.
+  - Owner decision applied: no director or cast effect for a film that has none.
+  - The prompt lists only the effects its paragraph names (`templates.named_effects`); **Task 9 must build the writer's
+    prompt the same way**.
+  - **Owner next (Task 7 Step 5, T4):** push first, run `14_writer.ipynb` part A, record the time here. If it stops with
+    out-of-memory, add `--batch-films 2`.
+  - Spec section 9 says the writer also gets "key form facts"; the plan's prompt has none.
 - 2026-12-11: **Phase 3 Task 6 done: faithfulness check** (`llm_movies/explain/faithfulness.py`). Full suite 1538 passed,
   ruff clean; code-reviewer and test-auditor done. All template paragraphs pass; no writer model exists yet.
   - Stricter than the plan: every named input needs its own number, else the template is used.
@@ -18,8 +27,7 @@
   - Next: Task 6 (faithfulness check); it should import the verb lists, target words and `word_count` from `templates.py`.
 - 2026-12-10: **Phase 3 Task 4 done: measured effects** (`llm_movies/explain/effects.py`). Full suite 1352 passed, ruff
   clean; code-reviewer and test-auditor done, no Critical or Important findings. Not yet run with the real `final` model.
-  - **Open, decide before Task 7:** a film with no director (or no cast) is compared with a typical one, so it can get a
-    reported "director" or "cast" effect and, in Task 7, writer training sentences about it. Accept, or report 1x / 0.
+  - Decided 2026-12-11: a film with no director (or no cast) gets no director (cast) effect.
   - Next: Task 5 (template paragraphs).
 - 2026-12-10: **Phase 3 Task 3 done: effect groups and neutral values** (`llm_movies/explain/neutral.py`). Full suite
   1341 passed, ruff clean; code-reviewer and test-auditor done. Not yet run on the real train films.
