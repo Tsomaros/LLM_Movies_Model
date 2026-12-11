@@ -246,5 +246,6 @@ commit it as `docs: Phase 3 calibration`. Rerunning gives the same widths.
 One run on a **Colab T4**, after notebook 13 has uploaded `calibration.json`. It needs the Colab Secret `HF_TOKEN`
 (write access). It samples 5,000 train films, predicts each and measures its effects, writes the template paragraphs,
 and uploads `writer/writer.parquet` to `Tsomaros/llm-movies-data` and `runs/final/neutral.json` to
-`Tsomaros/llm-movies-runs`. The notebook always passes `--push`. Note the total time it prints. A dead session means
-starting over.
+`Tsomaros/llm-movies-runs`. The notebook always passes `--push`: the data repo is checked and `neutral.json` uploaded
+before the long loop, `writer.parquet` at the end (the notebook says how to upload it again if that fails). Note the total
+time it prints. A dead session means starting over.

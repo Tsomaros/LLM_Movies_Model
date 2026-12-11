@@ -1,3 +1,4 @@
+import hashlib
 import math
 import random
 import re
@@ -378,3 +379,9 @@ def test_format_points_is_close_and_never_zero():
         printed = float(match[2])
         assert printed != 0.0 and abs(printed - abs(d)) <= 0.1, (d, text)
         assert (match[1] == "+") == (d > 0), (d, text)
+
+
+def test_paragraphs_are_byte_identical_to_the_recorded_ones():
+    # the hash was recorded before named_effects was factored out; the writer data and the fallback must not shift
+    text = "".join(template_paragraph(p, e, seed=s) + "\n" for i, (p, e) in enumerate(SETS) for s in (0, i))
+    assert hashlib.sha256(text.encode()).hexdigest() == "9bc513b4b686df26ccce9692c6de36edbb5aadf687cbf49dbc5477b4ba07e9cf"

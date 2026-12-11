@@ -4,7 +4,8 @@
 
 writer.parquet (tmdb_id, prompt, paragraph, seed) and neutral.json (the neutral values, fitted on every train film) are
 written under --out. With --push they go to writer/writer.parquet in the data repo and runs/<run>/neutral.json in the
-model repo. The run must be calibrated; locked.parquet is never read.
+model repo; the data repo is checked and neutral.json uploaded before the long loop. The run must be calibrated;
+locked.parquet is never read.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from llm_movies.data.export import FILMS_FILE
 from llm_movies.explain.effects import Effect, measure_many, top
 from llm_movies.explain.faithfulness import check
 from llm_movies.explain.neutral import NeutralValues
-from llm_movies.explain.templates import format_points, format_x, template_paragraph
+from llm_movies.explain.templates import format_points, format_x, named_effects, template_paragraph
 from llm_movies.model.config import TrainConfig
 from llm_movies.prompt.render import money
 from llm_movies.prompt.resolve import ResolvedFilm
@@ -55,10 +56,14 @@ def build_writer_dataset(
     predictor: Predictor, df: pd.DataFrame, nv: NeutralValues, n: int = 5000, seed: int = 0, batch_films: int = 4
 ) -> pd.DataFrame:
     """`n` train films sampled with `seed` (all of them if there are fewer). A template paragraph that fails the checker
-    is dropped; more than MAX_DROPPED of them raises."""
+    is dropped; once more than MAX_DROPPED of the sample are, the loop stops and raises. A prompt lists only the effects
+    its own paragraph names."""
     rows = df[df["split"] == "train"]
     rows = rows.sample(n=min(n, len(rows)), random_state=seed)
+    allowed = MAX_DROPPED * len(rows)
     out, dropped = [], []
+    print(f"device: {predictor.device}", flush=True)  # a CPU runtime takes many times longer
+    started = time.perf_counter()
     for start in range(0, len(rows), CHUNK):
         chunk = rows.iloc[start : start + CHUNK]
         films = [ResolvedFilm.from_json(t) for t in chunk["resolved_json"]]
@@ -67,14 +72,18 @@ def build_writer_dataset(
             paragraph = template_paragraph(pred, effects, seed=i)  # i varies the phrasing from film to film
             result = check(paragraph, pred, effects)
             if result.ok:
-                out.append((tmdb_id, writer_prompt(pred, effects), paragraph, i))
+                out.append((tmdb_id, writer_prompt(pred, named_effects(pred, effects, seed=i)), paragraph, i))
             else:
                 dropped.append((tmdb_id, result.problems))
-        print(f"{start + len(chunk)}/{len(rows)} films", flush=True)
+                if len(dropped) > allowed:
+                    break
+        print(f"{start + len(chunk)}/{len(rows)} films, {time.perf_counter() - started:.0f} s", flush=True)
+        if len(dropped) > allowed:
+            break
     print(f"dropped {len(dropped)} of {len(rows)} paragraphs that fail the checker")
     for tmdb_id, problems in dropped[:3]:
         print(f"  film {tmdb_id}: {problems}")
-    if len(dropped) > MAX_DROPPED * len(rows):
+    if len(dropped) > allowed:
         raise ValueError(f"{len(dropped)} of {len(rows)} template paragraphs fail the checker, more than {MAX_DROPPED:.0%}")
     return pd.DataFrame(out, columns=["tmdb_id", "prompt", "paragraph", "seed"])
 
@@ -108,21 +117,24 @@ def run(
             path = Path(data) / FILMS_FILE if Path(data).is_dir() else Path(data)
         df = pd.read_parquet(path)
     nv = NeutralValues.fit(df)  # on every train film, not only the sampled ones
-    dataset = build_writer_dataset(predictor, df, nv, n, batch_films=batch_films)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     parquet, neutral = out / "writer.parquet", out / "neutral.json"
-    dataset.to_parquet(parquet, index=False)
     neutral.write_text(nv.to_json(), encoding="utf-8", newline="\n")
-    print(f"wrote {len(dataset)} rows to {parquet} and the neutral values to {neutral}")
+    print(f"wrote the neutral values to {neutral}")
+
+    def upload(name: str, source: Path, repo: str, repo_type: str) -> None:
+        hub_store.upload_files({name: source}, repo, api=api, message=f"{run_name} writer data", repo_type=repo_type)
+        print(f"uploaded {name} to {repo}")
+
+    if push:  # a Hub problem must show now, not after all the forward passes
+        hub_store.ensure_private_repo(api, predictor.cfg.data_repo)
+        upload(f"runs/{run_name}/neutral.json", neutral, predictor.cfg.hub_repo, "model")
+    dataset = build_writer_dataset(predictor, df, nv, n, batch_films=batch_films)
+    dataset.to_parquet(parquet, index=False)
+    print(f"wrote {len(dataset)} rows to {parquet}")
     if push:
-        uploads = (
-            ("writer/writer.parquet", parquet, predictor.cfg.data_repo, "dataset"),
-            (f"runs/{run_name}/neutral.json", neutral, predictor.cfg.hub_repo, "model"),
-        )
-        for name, source, repo, repo_type in uploads:
-            hub_store.upload_files({name: source}, repo, api=api, message=f"{run_name} writer data", repo_type=repo_type)
-            print(f"uploaded {name} to {repo}")
+        upload("writer/writer.parquet", parquet, predictor.cfg.data_repo, "dataset")
     print(f"total {time.perf_counter() - started:.0f} s")
 
 

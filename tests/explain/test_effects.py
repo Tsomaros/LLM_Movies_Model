@@ -53,6 +53,8 @@ class FakePredictor:
     """revenue_log 16 and score 6 (or score_base), moved by substrings of the text; p10 and p90 are the median -1 and
     +1, and with `spread` a director also pushes them away from the median, p90 twice as far as p10."""
 
+    device = "fake-device"
+
     def __init__(self, cfg=CFG, calibration=None, jitter=0.0, spread=0.0, score_base=6.0):
         self.cfg, self.calibration, self.jitter = cfg, calibration, jitter
         self.spread, self.score_base = spread, score_base

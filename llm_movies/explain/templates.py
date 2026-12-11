@@ -1,6 +1,7 @@
 """A plain English paragraph for a prediction and its effects, built from fixed sentences (the writer model learns from them).
 
     template_paragraph(pred, effects, seed=0) -> 80 to 120 words
+    named_effects(pred, effects, seed=0)      -> the effects, with every size that paragraph leaves out set to none
     format_x(1.8) -> "×1.8", format_points(-0.2) -> "−0.2 points", word_count(text)
 
 `pred` is the film's calibrated (2, 3): natural-log revenue and score, columns p10, p50, p90. Order of sentences: the
@@ -106,6 +107,21 @@ def _join(items: list[str]) -> str:
 
 
 def template_paragraph(pred: np.ndarray, effects: list[Effect], seed: int = 0) -> str:
+    return _compose(pred, effects, seed)[0]
+
+
+def named_effects(pred: np.ndarray, effects: list[Effect], seed: int = 0) -> list[Effect]:
+    """The effects as template_paragraph states them for this seed: a size it does not print (negligible, beyond the top
+    three, or dropped for length) becomes revenue_x 1.0 or score_delta 0.0."""
+    named = _compose(pred, effects, seed)[1]
+    return [
+        Effect(e.group, e.revenue_x if e.group in named["revenue"] else 1.0, e.score_delta if e.group in named["score"] else 0.0)
+        for e in effects
+    ]
+
+
+def _compose(pred: np.ndarray, effects: list[Effect], seed: int) -> tuple[str, dict[str, set[str]]]:
+    """(the paragraph, per target the groups it names)."""
     rng = random.Random(seed)
     (low, revenue, high), (score_low, score, score_high) = pred.tolist()
     opening = rng.choice(OPENINGS).format(
@@ -115,7 +131,7 @@ def template_paragraph(pred: np.ndarray, effects: list[Effect], seed: int = 0) -
     phrases = {group: rng.choice(options) for group, options in GROUP_PHRASES.items()}
     verbs = {"raise": rng.sample(RAISE_WORDS, 2), "lower": rng.sample(LOWER_WORDS, 2)}  # one per target
 
-    lists: list[tuple[str, list[str]]] = []  # per effect sentence: its beginning and its "phrase (number)" items
+    lists: list[tuple[str, str, list[tuple[str, str]]]] = []  # per effect sentence: target, beginning, (group, item)
     for k, target in enumerate(("revenue", "score")):
         raising, lowering = top(effects, target)
         for direction, listed in (("raise", raising), ("lower", lowering)):
@@ -124,23 +140,25 @@ def template_paragraph(pred: np.ndarray, effects: list[Effect], seed: int = 0) -
             starts = _STARTS[target, direction]
             start = rng.choice(starts if direction == "raise" or raising else starts[:1])
             items = [
-                f"{phrases[e.group]} ({format_x(e.revenue_x) if target == 'revenue' else format_points(e.score_delta)})"
+                (e.group, f"{phrases[e.group]} ({format_x(e.revenue_x) if target == 'revenue' else format_points(e.score_delta)})")
                 for e in listed
             ]
-            lists.append((f"{start} {verbs[direction][k]} by", items))
+            lists.append((target, f"{start} {verbs[direction][k]} by", items))
     closing = rng.choice(CLOSINGS)
     caveats = rng.sample(CAVEATS, len(CAVEATS))
 
     def text(padding: list[str]) -> str:
-        middle = [*(f"{beginning} {_join(items)}." for beginning, items in lists), EFFECTS_NOTE] if lists else [NO_EFFECTS]
+        sentences = (f"{beginning} {_join([item for _, item in items])}." for _, beginning, items in lists)
+        middle = [*sentences, EFFECTS_NOTE] if lists else [NO_EFFECTS]
         return " ".join([opening, *middle, *padding, closing])
 
     # too long: drop third effects one at a time, then second ones, from the last sentence back
     for keep in (2, 1):
-        for _, items in reversed(lists):
+        for *_, items in reversed(lists):
             if len(items) > keep and word_count(text([])) > MAX_WORDS:
                 items.pop()
     padding: list[str] = []
     while word_count(text(padding)) < MIN_WORDS:
         padding.append(caveats[len(padding)])
-    return text(padding)
+    named = {target: {group for t, _, items in lists if t == target for group, _ in items} for target in TARGET_WORDS}
+    return text(padding), named
