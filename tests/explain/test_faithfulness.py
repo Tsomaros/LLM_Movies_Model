@@ -1,5 +1,6 @@
 import math
 import random
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -291,6 +292,8 @@ def test_other_verb_forms_and_openers_pass():
     ("The budget barely lowered revenue (×0.5).", "negation:"),
     ("The budget hardly lowered revenue (×0.5).", "negation:"),
     ("The director was unable to raise revenue (×2.0).", "negation:"),
+    ("The director fails to lift revenue (×2.0).", "negation:"),
+    ("The director is failing to lift revenue (×2.0).", "negation:"),
 ])
 def test_wrong_sentences_fail(sentence, prefix):
     assert_problem(f"{GOOD} {sentence}", prefix)
@@ -308,9 +311,29 @@ def test_wrong_sentences_fail(sentence, prefix):
     "Revenue is raised by the director and the main cast (×1.5).",
     "Revenue is raised by the director (×2.0), the marketing push and the main cast (×1.5).",
     "Revenue is raised by the director (×2.0) with the main cast (×1.5).",
+    # each separator alone could bring a second thing under the director's size
+    *(f"Revenue is raised by the marketing push{sep}the director (×2.0)."
+      for sep in (", ", "; ", ": ", " & ", " — ", " – ", " or ", " plus ", " with ", " but ", " as well as ")),
+    "Marketing, the director raised revenue (×2.0).",  # not one of the openers
+    "Revenue is raised by the director and cast (×1.5).",  # two inputs share the size, which is true of the second
+    "The director and the marketing push and directing raised revenue (×2.0).",
+    "Revenue is raised by the director (×2.0) alongside the marketing push, the main cast (×1.5).",
 ])
 def test_an_input_without_its_own_size_is_reported_as_such(sentence):
     assert_problem(f"{GOOD} {sentence}", "number:", "size of its own")
+
+
+@pytest.mark.parametrize("sentence", [
+    # one input, its true size closing the sentence: only the word itself is wrong
+    "The director gained a point to raise the score (+0.5 points).",
+    "Only one director raised revenue (×2.0).",
+])
+def test_a_size_in_words_beside_a_true_size_fails(sentence):
+    assert_problem(f"{GOOD} {sentence}", "number:", "cannot be checked")
+
+
+def test_a_size_without_parentheses_may_close_the_sentence():
+    assert check(f"{GOOD} The director raised revenue ×2.0.", PRED, EFFECTS) == CheckResult(True, [])
 
 
 @pytest.mark.parametrize("pred", [
@@ -319,9 +342,13 @@ def test_an_input_without_its_own_size_is_reported_as_such(sentence):
     np.array([[18.0, 19.0, 20.0], [5.2, -np.inf, 7.6]]),
     np.array([[18.0, 1000.0, 20.0], [5.2, 6.5, 7.6]]),
     np.array([[-1000.0, 19.0, 20.0], [5.2, 6.5, 7.6]]),
+    np.array([[18.0, 19.0, 700.5], [5.2, 6.5, 7.6]]),  # just over the limit, in the p90
+    np.array([[-700.5, 19.0, 20.0], [5.2, 6.5, 7.6]]),
+    PRED.astype(bool),
     PRED.T,
     PRED.tolist(),
     None,
+    SimpleNamespace(dtype=PRED.dtype, shape=PRED.shape),  # looks like an array and is not one
     PRED.astype(complex),
     PRED.astype(object),
     PRED.astype(str),
