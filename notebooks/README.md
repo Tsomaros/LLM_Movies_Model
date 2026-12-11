@@ -240,3 +240,11 @@ One run on a **Colab T4**, after the `final` training run has a `best` checkpoin
 (write access). It fits the conformal widths on the calibration films, uploads `runs/final/calibration.json` to
 `Tsomaros/llm-movies-runs` and writes `reports/phase3_calibration.md`. Download that report from Colab's file panel and
 commit it as `docs: Phase 3 calibration`. Rerunning gives the same widths.
+
+# Phase 3: writer data (`14_writer.ipynb`, part A)
+
+One run on a **Colab T4**, after notebook 13 has uploaded `calibration.json`. It needs the Colab Secret `HF_TOKEN`
+(write access). It samples 5,000 train films, predicts each and measures its effects, writes the template paragraphs,
+and uploads `writer/writer.parquet` to `Tsomaros/llm-movies-data` and `runs/final/neutral.json` to
+`Tsomaros/llm-movies-runs`. The notebook always passes `--push`. Note the total time it prints. A dead session means
+starting over.

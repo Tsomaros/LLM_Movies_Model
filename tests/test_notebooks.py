@@ -18,6 +18,7 @@ EXPECTED = [
     "11_train.ipynb",
     "12_speed.ipynb",
     "13_calibrate.ipynb",
+    "14_writer.ipynb",
 ]
 NEEDS_TMDB_TOKEN = {"01_pull_tmdb.ipynb", "02_pull_wikidata.ipynb", "03_build_and_export.ipynb"}  # the others read only HF_TOKEN
 CHAINS = {"10_model_choice.ipynb": 2}  # one `&&` chain per runtime part; every other notebook has exactly one
@@ -208,11 +209,15 @@ def test_everything_lives_under_content_and_in_the_one_private_repo(path):
             assert value == RAW_REPO, line
 
 
-def test_push_only_behind_the_off_by_default_form_cell():
+def test_push_only_behind_the_off_by_default_form_cell_except_the_writer_data():
     for path in NOTEBOOKS:
         nb = load(path)
         lines = code_lines(nb)
         uses = [line for line in lines if "--push" in line or "PUSH" in line]
+        if path.name == "14_writer.ipynb":
+            # an hour of GPU work must not be lost with the session: always pushed, only by its one CLI line
+            assert uses == cli_lines(nb) and len(uses) == 1 and uses[0].endswith(" --push")
+            continue
         if path.name != "03_build_and_export.ipynb":
             assert uses == []
             continue
@@ -426,6 +431,12 @@ def test_notebook_13_syncs_cuda_torch_and_the_train_extra_and_calibrates_the_fin
     nb13 = NOTEBOOKS[EXPECTED.index("13_calibrate.ipynb")]
     assert _sync_lines(nb13) == ["!uv sync --frozen --extra train --extra cu132"]
     assert cli_calls(load(nb13)) == ["!uv run python -m llm_movies.calibrate.cqr --run final"]
+
+
+def test_notebook_14_syncs_cuda_torch_and_the_train_extra_and_pushes_the_writer_data():
+    nb14 = NOTEBOOKS[EXPECTED.index("14_writer.ipynb")]
+    assert _sync_lines(nb14) == ["!uv sync --frozen --extra train --extra cu132"]
+    assert cli_calls(load(nb14)) == ["!uv run python -m llm_movies.explain.writer_data --run final --n 5000 --push"]
 
 
 @pytest.mark.parametrize("name", ["01_pull_tmdb.ipynb", "02_pull_wikidata.ipynb", "03_build_and_export.ipynb"])
