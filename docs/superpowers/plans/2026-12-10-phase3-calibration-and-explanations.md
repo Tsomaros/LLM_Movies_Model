@@ -131,8 +131,8 @@ tests/inference/, tests/calibrate/, tests/explain/, tests/eval/test_explain_eval
   - the opening money figures within 10% of `money(exp(p50))` and the ranges' ends; the score within 0.1;
   - 60–150 words (looser than the template's 80–120);
   - unparseable numbers next to a group name → fail with a problem, never raise.
-- [ ] **Step 1: Failing tests:** `test_templates_always_pass` (the 500 random sets from Task 5), `test_flipped_verb_fails`, `test_wrong_multiplier_fails`, `test_extra_group_fails`, `test_dropped_field_mention_fails`, `test_wrong_revenue_figure_fails`, `test_checker_odd_shapes_fail_safely`.
-- [ ] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(explain): faithfulness check`.
+- [x] **Step 1: Failing tests:** `test_templates_always_pass` (the 500 random sets from Task 5), `test_flipped_verb_fails`, `test_wrong_multiplier_fails`, `test_extra_group_fails`, `test_dropped_field_mention_fails`, `test_wrong_revenue_figure_fails`, `test_checker_odd_shapes_fail_safely`.
+- [x] **Step 2–4:** FAIL → implement → PASS. **Step 5:** Commit `feat(explain): faithfulness check`.
 
 ### Task 7: Writer training data
 

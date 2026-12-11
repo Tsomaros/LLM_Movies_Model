@@ -1,6 +1,13 @@
 # Progress
 
 ## Now
+- 2026-12-11: **Phase 3 Task 6 done: faithfulness check** (`llm_movies/explain/faithfulness.py`). Full suite 1538 passed,
+  ruff clean; code-reviewer and test-auditor done. All template paragraphs pass; no writer model exists yet.
+  - Stricter than the plan: every named input needs its own number, else the template is used.
+  - **Open, decide before Task 9:** some wrong writer text still passes, e.g. "The marketing push helped the director raise
+    revenue (×2.0)." or "Marketing pushes revenues up." Word lists cannot close this. Option: accept only the templates'
+    sentence shapes (safe, but then the writer can add little beyond the templates).
+  - Next: Task 7 (writer training data). Needs the missing-director decision below first.
 - 2026-12-11: **Phase 3 Task 2 finished: the calibration run is in** (`reports/phase3_calibration.md`, `final@step615`).
   Validation coverage after calibration: revenue 80.8%, score 80.4% (target 80%), so no time-shift finding.
   - The revenue ranges are very wide: median p90 is 95x p10 (71x before). Calibration fixes coverage, not sharpness.
